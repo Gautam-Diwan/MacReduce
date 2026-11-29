@@ -44,10 +44,33 @@ def positive(value, name, maximum=1_000_000):
     return value
 
 
-def load_plan(path: Path, mode: str | None = None) -> dict:
+def data_sizes(path: Path, choice: str | None = None) -> list[str]:
+    """The data presets a command runs, in order. ``both`` means every preset, smallest first."""
+    body = yaml.safe_load(path.read_text())
+    presets = (body.get("data") or {}).get("presets")
+    if not isinstance(presets, dict) or not presets or not all(
+            isinstance(name, str) and isinstance(row, dict) and "train_examples" in row
+            for name, row in presets.items()):
+        raise ValueError("data.presets maps quoted names to mappings with train_examples")
+    names = sorted(presets, key=lambda name: presets[name]["train_examples"])
+    if choice in (None, ""):
+        return names[:1]
+    if choice == "both":
+        return names
+    if choice not in names:
+        msg = f"data size must be one of {names} or both"
+        raise ValueError(msg)
+    return [choice]
+
+
+def load_plan(path: Path, mode: str | None = None, data_size: str | None = None) -> dict:
     body = yaml.safe_load(path.read_text())
     if not isinstance(body, dict) or body.get("schema") != 1:
         raise ValueError("federation config requires schema: 1")
+    (data_size,) = data_sizes(path, data_size)
+    preset = body["data"]["presets"][data_size]
+    if not isinstance(preset, dict) or set(preset) != {"train_examples", "rounds", "eval_every_rounds"}:
+        raise ValueError("each data preset needs train_examples, rounds and eval_every_rounds")
     mode = mode or body.get("mode", "gpu")
     if mode not in MODES:
         raise ValueError("mode must be gpu, gpu_ane, or split")
@@ -117,17 +140,17 @@ def load_plan(path: Path, mode: str | None = None) -> dict:
     keep = training.get("keep_generations", 2)
     if type(keep) is not int or keep < 1:
         raise ValueError("keep_generations must be a positive integer")
-    rounds = positive(training.get("rounds", 3), "rounds", 100000)
+    rounds = positive(preset["rounds"], "rounds", 100000)
     local_steps = positive(training.get("local_steps", 2), "local_steps", 10000)
     warmup = 0 if recipe["lr_schedule"] is None else int(recipe["lr_schedule"].get("warmup", 0))
     if warmup >= rounds * local_steps:
         msg = f"warmup {warmup} must be shorter than {rounds * local_steps} local steps"
         raise ValueError(msg)
     evaluation = body.get("evaluation") or {}
-    if not isinstance(evaluation, dict) or set(evaluation) - {"every_rounds", "val_batches"}:
-        raise ValueError("evaluation takes every_rounds and val_batches")
+    if not isinstance(evaluation, dict) or set(evaluation) - {"val_batches"}:
+        raise ValueError("evaluation takes val_batches; the cadence is per data preset")
     evaluation = {
-        "every_rounds": positive(evaluation.get("every_rounds", 10), "every_rounds", rounds),
+        "every_rounds": positive(preset["eval_every_rounds"], "eval_every_rounds", rounds),
         "val_batches": positive(evaluation.get("val_batches", 40), "val_batches", 100000),
     }
     return {
@@ -135,8 +158,8 @@ def load_plan(path: Path, mode: str | None = None) -> dict:
         "implementation_sha256": implementation_hash(),
         "model": TRAIN_MODEL, "model_revision": MODEL_REVISIONS[TRAIN_MODEL],
         "dataset_revision": DATASET_REVISION,
-        "train_examples": positive(body.get("data", {}).get("train_examples", 4096),
-                                   "train_examples", 100000),
+        "data_size": data_size,
+        "train_examples": positive(preset["train_examples"], "train_examples", 100000),
         "seed": seed,
         "max_seq_length": sequence,
         "rounds": rounds, "local_steps": local_steps,

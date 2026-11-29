@@ -43,7 +43,7 @@ def recorded(root: Path) -> set[tuple[int, str, int]]:
 
 
 class Evaluator:
-    def __init__(self, root: Path, plan: dict, data_dir: Path, target=None):
+    def __init__(self, root: Path, plan: dict, data_dir: Path, target=None, tracking=None):
         self.root, self.plan = Path(root), plan
         self.snapshots = self.root / "eval"
         self.snapshots.mkdir(parents=True, exist_ok=True)
@@ -51,7 +51,7 @@ class Evaluator:
         self.jobs = context.Queue()
         self.process = context.Process(
             target=target or serve_jobs, daemon=True,
-            args=(plan, str(data_dir), str(self.root), self.jobs))
+            args=(plan, str(data_dir), str(self.root), self.jobs, tracking))
 
     def start(self):
         self.process.start()
@@ -96,7 +96,11 @@ class Evaluator:
             self.process.join(timeout=5)
 
 
-def serve_jobs(plan: dict, data_dir: str, root: str, jobs):
+def _metric_name(split: str, batches: int) -> str:
+    return f"eval/{'val' if split == 'validation' else split}{'_subset' if batches != -1 else ''}"
+
+
+def serve_jobs(plan: dict, data_dir: str, root: str, jobs, tracking=None):
     import mlx.core as mx
     from mlx_lm.tuner.datasets import CacheDataset, load_dataset
     from mlx_lm.tuner.trainer import evaluate, iterate_batches
@@ -123,6 +127,11 @@ def serve_jobs(plan: dict, data_dir: str, root: str, jobs):
     hashes = {name: hashlib.sha256((Path(data_dir) / SPLITS[name]).read_bytes()).hexdigest()
               for name in splits}
     tqdm.write(f"evaluator ready: validation {len(valid)} lines, test {len(test)} lines")
+    client = None
+    if tracking is not None:
+        from .tracking import _quiet_client
+
+        client = _quiet_client()(tracking_uri=tracking[0])
     log = Path(root) / "evaluations.jsonl"
     while (job := jobs.get()) is not None:
         raw = (Path(root) / "eval" / job["file"]).read_bytes()
@@ -155,3 +164,16 @@ def serve_jobs(plan: dict, data_dir: str, root: str, jobs):
                 out.write(json.dumps(row, allow_nan=False) + "\n")
             tqdm.write(f"eval version {job['version']}/{plan['rounds']} {split} [{label}] "
                        f"loss={loss:.4f} ppl={row['perplexity']:.2f} ({row['seconds']:.0f}s)")
+            if client is not None:
+                name = _metric_name(split, batches)
+                stamp = int(time.time() * 1000)
+                try:
+                    from mlflow.entities import Metric
+
+                    client.log_batch(tracking[1], metrics=[
+                        Metric(f"{name}_loss", loss, stamp, job["version"]),
+                        Metric(f"{name}_ppl", row["perplexity"], stamp, job["version"]),
+                        Metric(f"{name}_seconds", row["seconds"], stamp, job["version"])])
+                except Exception as exc:  # noqa: BLE001 - reported; evaluations.jsonl has the row
+                    tqdm.write(f"MLflow eval send failed ({type(exc).__name__}); "
+                               "evaluations.jsonl has the row")

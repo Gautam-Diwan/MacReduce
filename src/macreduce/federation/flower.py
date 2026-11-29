@@ -68,6 +68,34 @@ def _record_tailscale(directory: Path, event: str) -> dict:
     return snapshot
 
 
+def _tailscale_totals(snapshot: dict) -> dict:
+    peers = snapshot.get("peers") or []
+    if not snapshot.get("available") or not peers:
+        return {}
+    rx = [row.get("rx_bytes") for row in peers]
+    tx = [row.get("tx_bytes") for row in peers]
+    totals = {"net/peers_direct": sum(row["path"] == "direct" for row in peers),
+              "net/peers_relayed": sum(row["path"] in ("derp", "peer-relay") for row in peers)}
+    if all(value is not None for value in rx + tx):
+        totals["rx"], totals["tx"] = sum(rx), sum(tx)
+    return totals
+
+
+def _tailscale_metrics(snapshot: dict, previous: dict | None) -> tuple[dict, dict]:
+    """Path counts and overlay MB moved since the previous snapshot."""
+    totals = _tailscale_totals(snapshot)
+    metrics = {key: value for key, value in totals.items() if key.startswith("net/")}
+    if previous and "rx" in totals and "rx" in previous:
+        metrics["net/tailscale_rx_mb"] = max(0, totals["rx"] - previous["rx"]) / 1e6
+        metrics["net/tailscale_tx_mb"] = max(0, totals["tx"] - previous["tx"]) / 1e6
+    return metrics, totals
+
+
+def _norm(tree: dict) -> float:
+    return math.sqrt(sum(float(np.square(np.asarray(value, dtype=np.float64)).sum())
+                         for value in tree.values()))
+
+
 def _clock(seconds) -> str:
     value = max(0, round(float(seconds)))
     minutes, rest = divmod(value, 60)
@@ -157,6 +185,11 @@ class PersistentClient(Client):
             self.backend.restore(self.root / self.meta.get("generation", "initial"))
         self.residual = self._load_residual()
         self.observe_tailscale = False
+        self.tracking_uri = None
+        self.tracker = None
+        self.sampler = None
+        self._sent_at = None
+        self._tailscale_last = None
 
     def _adapter_schema(self):
         snapshot = self.backend.snapshot()
@@ -204,8 +237,50 @@ class PersistentClient(Client):
             raise ValueError("worker optimizer/sampler state does not match the global version")
         return body
 
+    def _track(self, run_id: str):
+        if self.tracking_uri is None or self.tracker is not None:
+            return
+        from .tracking import SystemSampler, Tracker
+
+        self.tracker = Tracker(self.tracking_uri, run_id, "worker", self.plan, client=self.name)
+        self.sampler = SystemSampler(self.root, self.tracker).start()
+
+    def close_tracking(self, status="FINISHED"):
+        summary = self.sampler.stop() if self.sampler is not None else None
+        if summary is not None:
+            atomic_write(self.root / "system-summary.json", json.dumps(summary).encode())
+        if self.tracker is not None:
+            for name in ("worker.json", "system-summary.json", "tailscale.jsonl"):
+                self.tracker.artifact(self.root / name)
+            self.tracker.close(status)
+        self.tracker = self.sampler = None
+
+    def _log_round(self, current, metrics, steps, extra):
+        if self.tracker is None:
+            return
+        series = []
+        for row in steps:
+            seconds = row["seconds"]
+            for key, value in (("train/loss", row["loss"]),
+                               ("train/learning_rate", row["learning_rate"]),
+                               ("train/grad_norm", row["grad_norm"]),
+                               ("train/step_seconds", seconds),
+                               ("train/tokens_per_second",
+                                row["tokens"] / seconds if seconds > 0 else None)):
+                series.append((key, value, row["update"], row["t"]))
+        self.tracker.series(series)
+        compute = metrics.get("compute_s")
+        peak = metrics.get("peak_memory_bytes")
+        self.tracker.metrics({
+            "round/loss": metrics.get("loss"), "round/tokens": metrics.get("tokens"),
+            "round/compute_s": compute, "round/encode_s": metrics.get("encode_s"),
+            "round/tokens_per_second": metrics["tokens"] / compute if compute else None,
+            "round/peak_memory_gb": None if peak is None else peak / 1e9,
+            "round/update_bytes": metrics.get("encoded_bytes"), **extra}, step=current)
+
     def get_properties(self, ins):
         body = self._request(ins.config, "hello")
+        self._track(body["run_id"])
         response = {**body, "op": "ready", "client": self.name,
                     "device": self.spec["device"], "backend_ready": True}
         _say(f"{self.name}: hello version {body['version']}/{self.plan['rounds']}")
@@ -236,6 +311,8 @@ class PersistentClient(Client):
             _say(f"{self.name}: replaying round {current}/{total}")
         else:
             baseline = self.root / self.meta.get("generation", "initial")
+            fit_started = time.time()
+            joules = self.sampler.joules() if self.sampler is not None else None
             try:
                 _say(f"{self.name}: round {current}/{total} training "
                      f"{self.plan['local_steps']} local steps")
@@ -244,13 +321,22 @@ class PersistentClient(Client):
                 encode_started = time.perf_counter()
                 encoded, self.residual = quantize_delta(delta, self.residual, self.plan["wire"])
                 raw = pack_encoded(encoded)
+                encode_s = time.perf_counter() - encode_started
+                save_started = time.perf_counter()
                 directory = self.root / f"round-{version:06d}"
                 self.backend.save(directory)
                 atomic_write(directory / "delta.npz", raw)
                 np.savez(directory / "residual.npz", **self.residual)
                 metrics = {**metrics, "wire": self.plan["wire"],
-                           "encoded_bytes": len(raw),
-                           "encode_s": time.perf_counter() - encode_started}
+                           "encoded_bytes": len(raw), "encode_s": encode_s}
+                extra = {"round/checkpoint_s": time.perf_counter() - save_started,
+                         "round/delta_norm": _norm(delta),
+                         "round/ef_residual_norm": _norm(self.residual) if self.residual else None,
+                         "round/idle_s": None if self._sent_at is None
+                         else fit_started - self._sent_at}
+                if joules is not None and self.sampler.joules() is not None:
+                    extra["round/energy_j"] = self.sampler.joules() - joules
+                    extra["round/joules_per_token"] = extra["round/energy_j"] / metrics["tokens"]
                 candidate = {**self.meta, "prepared_version": version, "start_hash": digest,
                              "generation": directory.name, "metrics": metrics,
                              "delta_file_hash": hashlib.sha256(raw).hexdigest()}
@@ -268,13 +354,18 @@ class PersistentClient(Client):
             _say(f"{self.name}: round {current}/{total} compute={compute_s} "
                  f"loss={float(metrics['loss']):.4f} tokens={metrics['tokens']} "
                  f"encoded={metrics['encoded_bytes']}B{peak_s}; sending")
+            self._log_round(current, metrics, getattr(self.backend, "last_steps", []), extra)
         arrays = [encoded[key] for key in form.names]
         response = {**request, "op": "update", "client": self.name,
                     "delta_hash": tensor_digest(form.names, arrays), "metrics": metrics}
         examples = self.spec["microbatch"] * self.spec["accumulation"] * self.plan["local_steps"]
         _say(f"{self.name}: update sent; idle until next hello")
         if self.observe_tailscale:
-            _record_tailscale(self.root, f"round-{current}")
+            snapshot = _record_tailscale(self.root, f"round-{current}")
+            network, self._tailscale_last = _tailscale_metrics(snapshot, self._tailscale_last)
+            if self.tracker is not None:
+                self.tracker.metrics(network, step=current)
+        self._sent_at = time.time()
         return FitRes(Status(Code.OK, "prepared"), ndarrays_to_parameters(arrays), examples,
                       {"envelope": signed(response, self.token)})
 
@@ -291,6 +382,11 @@ class FixedCohort(FedAvg):
         self._barriers = []
         self.observe_tailscale = False
         self.evaluator = None
+        self.tracker = None
+        self._tailscale_last = None
+        self._committed_at = None
+        self._tokens = sum(row["metrics"]["tokens"] for receipts in state.meta["receipts"].values()
+                           for row in receipts.values())
         self._round_bar = tqdm(
             total=state.plan["rounds"], initial=state.version, desc="rounds",
             unit="round", dynamic_ncols=True)
@@ -316,6 +412,41 @@ class FixedCohort(FedAvg):
         if self._round_bar is not None:
             self._round_bar.close()
             self._round_bar = None
+
+    def _log_round(self, summary, previous, eta_s):
+        now = time.time()
+        wall = None if self._committed_at is None else now - self._committed_at
+        self._committed_at = now
+        if self.tracker is None:
+            return
+        clients = summary["clients"]
+        tokens = sum(row["tokens"] for row in clients.values())
+        self._tokens += tokens
+        computes = [row["compute_s"] for row in clients.values() if row["compute_s"] is not None]
+        losses = [(row["loss"], row["tokens"]) for row in clients.values() if row["loss"] is not None]
+        values = {
+            "round/barrier_s": summary["barrier_s"], "round/hello_s": summary["hello_s"],
+            "round/commit_s": summary["commit_s"], "round/wall_s": wall,
+            "round/loss_mean": sum(loss * count for loss, count in losses)
+            / sum(count for _, count in losses) if losses else None,
+            "round/straggler_gap_s": max(computes) - min(computes) if computes else None,
+            "round/payload_bytes_total": sum(row["serialized_tensor_bytes"]
+                                             for row in clients.values()),
+            "round/global_update_norm": _norm({key: self.state.adapter[key] - previous[key]
+                                               for key in previous}),
+            "progress/tokens_total": self._tokens, "progress/eta_s": eta_s,
+        }
+        for name, row in clients.items():
+            busy = sum(row[key] or 0.0 for key in ("compute_s", "encode_s"))
+            values[f"client/{name}/compute_s"] = row["compute_s"]
+            values[f"client/{name}/loss"] = row["loss"]
+            values[f"client/{name}/barrier_idle_s"] = (summary["barrier_s"] - busy
+                                                       if row["compute_s"] is not None else None)
+        if "tailscale" in summary:
+            network, self._tailscale_last = _tailscale_metrics(summary["tailscale"],
+                                                               self._tailscale_last)
+            values.update(network)
+        self.tracker.metrics(values, step=summary["version"])
 
     def configure_fit(self, server_round, parameters, client_manager):
         self._stop_pulse()
@@ -401,7 +532,10 @@ class FixedCohort(FedAvg):
             updates[name] = (delta, {"delta_hash": digest, "metrics": response["metrics"],
                                     "serialized_tensor_bytes": sum(map(len, result.parameters.tensors))})
         barrier_s = 0.0 if self._fit_started is None else time.perf_counter() - self._fit_started
+        commit_started = time.perf_counter()
+        previous = self.state.adapter
         self.state.commit(updates)
+        commit_s = time.perf_counter() - commit_started
         summary = {
             "version": self.state.version,
             "committed_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -433,11 +567,13 @@ class FixedCohort(FedAvg):
             summary["evaluation_queued"] = [
                 {"split": split, "batches": batches}
                 for split, batches in self.evaluator.submit(self.state.version, self.state.adapter)]
+        summary["commit_s"] = commit_s
         with (self.state.root / "rounds.jsonl").open("a") as log:
             log.write(json.dumps(summary, allow_nan=False) + "\n")
         self._barriers.append(barrier_s)
         left = self.state.plan["rounds"] - self.state.version
         mean = sum(self._barriers) / len(self._barriers)
+        self._log_round(summary, previous, mean * left)
         eta = "done" if left == 0 else f"remaining ~{_clock(mean * left)} ({left} rounds)"
         parts = []
         for name, row in sorted(summary["clients"].items()):
@@ -459,11 +595,27 @@ class FixedCohort(FedAvg):
                 {"global_version": self.state.version})
 
 
-def serve(state: RunState, address: str, token: str, evaluator=None):
+def finish(state: RunState, evaluator=None, tracker=None):
+    """Wait for queued evaluations, then upload the run's records and close the MLflow run."""
+    if evaluator is not None:
+        _say(f"data {state.plan['data_size']}: waiting for queued evaluations "
+             "(full validation + test take about 20 minutes on the M4 Air)")
+        evaluator.close()
+        _say(f"evaluations written to {state.root / 'evaluations.jsonl'}")
+    if tracker is not None:
+        for name in ("rounds.jsonl", "evaluations.jsonl", "tailscale.jsonl", "state.json"):
+            tracker.artifact(state.root / name)
+        tracker.close("FINISHED")
+
+
+def serve(state: RunState, address: str, token: str, evaluator=None, tracker=None, *,
+          wait=True):
+    """Run the remaining rounds. ``wait=False`` leaves evaluations running for ``finish``."""
     manager = SimpleClientManager()
     strategy = FixedCohort(state, token)
     strategy.observe_tailscale = _on_tailnet(address)
     strategy.evaluator = evaluator
+    strategy.tracker = tracker
     server = Server(client_manager=manager, strategy=strategy)
     server.set_max_workers(len(strategy.expected))
     grpc_server = start_grpc_server(manager, address, max_message_length=MAX_ARTIFACT_BYTES,
@@ -496,14 +648,17 @@ def serve(state: RunState, address: str, token: str, evaluator=None):
         if strategy.observe_tailscale:
             _record_tailscale(state.root, "finished")
         _say(f"finished committed version {state.version}/{state.plan['rounds']}")
+        if wait:
+            finish(state, evaluator, tracker)
+    except BaseException:
         if evaluator is not None:
-            _say("workers may exit; waiting for queued evaluations "
-                 "(full validation + test take about 20 minutes on the M4 Air)")
-            evaluator.close()
-            _say(f"evaluations written to {state.root / 'evaluations.jsonl'}")
+            evaluator.terminate()
+        if tracker is not None:
+            tracker.close("FAILED")
+        raise
     finally:
         strategy._close_bars()
-        if evaluator is not None:
+        if wait and evaluator is not None:
             evaluator.terminate()
         grpc_server.stop(grace=0).wait(timeout=5)
 
@@ -541,6 +696,18 @@ def connect(client: PersistentClient, address: str, *, reconnect_seconds=60):
                  f"checkpoint kept ({_clock(left)} reconnect budget)")
             time.sleep(2)
         else:
-            _say(f"{client.name}: session ended after version "
-                 f"{(client.meta or {}).get('prepared_version')}")
-            return
+            version = (client.meta or {}).get("prepared_version")
+            if version == client.plan["rounds"] - 1:
+                _say(f"{client.name}: session ended after the final round ({version + 1})")
+                return
+            # A coordinator between data phases closes sessions before this phase's rounds.
+            if deadline is None or version != previous_version:
+                deadline = time.monotonic() + reconnect_seconds
+                previous_version = version
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise TimeoutError("coordinator ended the session before this run's final round; "
+                                   "checkpoint retained; restart explicitly")
+            _say(f"{client.name}: session ended at version {version}; waiting for this run's "
+                 f"coordinator ({_clock(left)} budget)")
+            time.sleep(2)

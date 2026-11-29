@@ -123,14 +123,14 @@ Allow the Pro and the M1 to reach TCP port 8765 on the M4 Air in your tailnet po
 Use the same MacReduce source, `configs/federation.yaml`, and `uv.lock` on all three machines. Run these commands from the project root after installing uv as described above:
 
 ```sh
-uv sync --extra cpu --extra mlx --extra serve --extra ane --extra dev --extra federation
+uv sync --extra cpu --extra mlx --extra serve --extra ane --extra dev --extra federation --extra tracking   # M4 Air also: --extra tracking-server
 uv run macreduce federation plan --mode gpu
 uv run macreduce federation prepare
 ```
 
 `prepare` downloads the pinned WikiText-2 data. Each Mac downloads and caches the pinned Qwen3-0.6B 4-bit base model on its first hardware check. Training exchanges adapter updates. It does not move the corpus or base model between Macs each round.
 
-The [default config](configs/federation.yaml) runs 100 rounds of 8 packed local steps per client (about three epochs) with int8 deltas, the reference warmup + cosine schedule, and microbatch 1 without gradient checkpointing on every machine. The coordinator scores a validation subset every 10 rounds and full validation + test at the end in a separate process. Per-machine batches, data allocation, objective weights, and sync frequency remain [pinned TODOs](wiki/project/roadmap.md) for the study.
+The [default config](configs/federation.yaml) runs 32 packed local steps per round with int8 deltas, the reference warmup + cosine schedule, and microbatch 1 without gradient checkpointing on every machine. `--data-size 4096` (25 rounds, the single-Mac data), `--data-size 12288` (80 rounds, about 4,096 different lines per Mac) or `--data-size both` picks the data; each is about three epochs. The coordinator scores a validation subset every few rounds and full validation + test at the end in a separate process. With `--tracking-uri`, all three Macs send loss curves, perplexity, power, energy, thermals and bandwidth to one MLflow server (`macreduce federation tracking-server` on the M4 Air). See [decision 0004](wiki/decisions/0004-federated-run-configuration.md) and the [runbook](wiki/guides/tailscale-federation.md). Per-machine batches, data allocation, objective weights, and sync frequency remain [pinned TODOs](wiki/project/roadmap.md) for the study.
 
 ### 3. Put the shared token in `.env` on every Mac
 

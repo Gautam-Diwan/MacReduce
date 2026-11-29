@@ -3,12 +3,19 @@
 from __future__ import annotations
 
 import gc
+import importlib.util
 import json
 import os
+import shutil
 import socket
+import subprocess
+import sys
 from pathlib import Path
 
-from .plan import MODES, bind_address, client_spec, data_identity, load_plan
+from .plan import MODES, bind_address, client_spec, data_identity, data_sizes, load_plan
+
+DATA_SIZE_HELP = "data preset from the config: 4096, 12288, or both (4096 then 12288)"
+LATER_PHASE_RECONNECT_S = 900
 
 
 def add_parser(sub):
@@ -19,12 +26,16 @@ def add_parser(sub):
         command.add_argument("--config", default="configs/federation.yaml")
         command.add_argument("--mode", choices=list(MODES))
         command.add_argument("--data", default="data/wikitext-2-raw-v1")
+        command.add_argument("--data-size", help=DATA_SIZE_HELP)
         if action in {"plan", "check"}:
             command.add_argument("--output")
         if action == "check":
             command.add_argument("--server", help="optional TCP reachability check, HOST:PORT")
             command.add_argument("--client")
             command.add_argument("--execute", action="store_true", help="real model forward/backward preflight")
+        if action in {"coordinator", "worker"}:
+            command.add_argument("--tracking-uri", default=os.environ.get("MACREDUCE_TRACKING_URI"),
+                                 help="MLflow server, e.g. http://m4-air:5000 (env MACREDUCE_TRACKING_URI)")
         if action == "coordinator":
             command.add_argument("--host", default="tailscale", help="tailscale, Tailscale IPv4, or loopback")
             command.add_argument("--port", type=int, default=8765)
@@ -35,6 +46,10 @@ def add_parser(sub):
             command.add_argument("--client", required=True)
             command.add_argument("--output", required=True)
             command.add_argument("--reconnect-seconds", type=int, default=60)
+    server = actions.add_parser("tracking-server", help="MLflow server for all three Macs")
+    server.add_argument("--host", default="tailscale", help="tailscale, Tailscale IPv4, or loopback")
+    server.add_argument("--port", type=int, default=5000)
+    server.add_argument("--store", default="runs/mlflow", help="sqlite metadata + artifact directory")
 
 
 def _records(args, plan):
@@ -53,6 +68,13 @@ def _backend(plan, name, records):
     backend = ResidentLoraClient(plan, client_spec(plan, name), records)
     backend.setup()
     return backend
+
+
+def _release():
+    gc.collect()
+    import mlx.core as mx
+
+    mx.clear_cache()
 
 
 def _address(value):
@@ -78,95 +100,190 @@ def _require_combination(plan):
         )
 
 
-def execute(args, get_token):
-    plan = load_plan(Path(args.config), args.mode)
-    action = args.federation_action
-    if action == "plan":
-        result = {**plan, "backend_support": {
-            "gpu": "implemented; each device requires execution preflight",
-            "gpu_ane": "existing ANE suffix; each device requires execution preflight",
-            "ane": "unavailable: standalone Qwen3 trainer is not implemented",
-        }}
-    elif action == "prepare":
-        from macreduce.train.finetune import prepare_dataset
+def phase_directory(output: str, plan: dict) -> Path:
+    return Path(output) / f"data-{plan['data_size']}"
 
-        prepare_dataset(Path(args.data))
-        result = {"data_sha256": data_identity(_records(args, plan)),
-                  "train_examples": plan["train_examples"]}
-    elif action == "check":
-        result = {"plan": plan, "network": "not checked", "backend": "not executed"}
-        if args.server:
-            host, port = _address(args.server)
-            with socket.create_connection((host, port), timeout=5):
-                result["network"] = "TCP reachable; authenticated identity checked when worker joins"
-        if args.execute:
-            if not args.client:
-                raise ValueError("--execute preflight requires --client")
-            _require_combination(plan)
-            backend = _backend(plan, args.client, _records(args, plan))
-            result["backend"] = {"forward_backward_preflight": "passed",
-                                 "placement": backend.placement()}
+
+def _tracking_server(args):
+    os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
+    if importlib.util.find_spec("mlflow.server") is None or importlib.util.find_spec("sqlalchemy") is None:
+        raise RuntimeError("the MLflow server needs the full package: uv sync --extra tracking-server")
+    host = bind_address(args.host)
+    if not 1 <= args.port <= 65535:
+        raise ValueError("port must be between 1 and 65535")
+    store = Path(args.store).resolve()
+    store.mkdir(parents=True, exist_ok=True)
+    names = {host, "127.0.0.1", "localhost"}
+    tailscale = shutil.which("tailscale")
+    if tailscale is not None and host != "127.0.0.1":
+        status = subprocess.run([tailscale, "status", "--json"], capture_output=True,  # noqa: S603
+                                text=True, timeout=5, check=False)
+        if status.returncode == 0:
+            own = json.loads(status.stdout).get("Self") or {}
+            for name in (own.get("DNSName"), own.get("HostName")):
+                if name:
+                    names.add(name.rstrip("."))
+                    names.add(name.rstrip(".").split(".")[0])
+    allowed = ",".join(sorted(f"{name}:{args.port}" for name in names))
+    command = [sys.executable, "-m", "mlflow", "server", "--host", host, "--port", str(args.port),
+               "--backend-store-uri", f"sqlite:///{store / 'mlflow.db'}",
+               "--artifacts-destination", str(store / "artifacts"), "--serve-artifacts",
+               "--allowed-hosts", allowed]
+    print(f"MLflow server on http://{host}:{args.port} (tailnet only); store {store}", flush=True)
+    print(f"workers and coordinator: --tracking-uri http://{host}:{args.port}", flush=True)
+    os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
+    return subprocess.run(command, check=False).returncode  # noqa: S603
+
+
+def _coordinator(args, plan, records, secret, pending):
+    from .backend import ResidentLoraClient
+    from .evaluate import Evaluator
+    from .flower import serve
+    from .state import RunState
+
+    host = bind_address(args.host)
+    if not 1 <= args.port <= 65535:
+        raise ValueError("port must be between 1 and 65535")
+    output = phase_directory(args.output, plan)
+    resume = args.resume and (output / "state.json").exists()
+    initial = None
+    print(f"=== data {plan['data_size']}: {plan['train_examples']} lines, {plan['rounds']} rounds x "
+          f"{plan['local_steps']} local steps -> {output}", flush=True)
+    if not resume:
+        print("bootstrapping initial adapter on GPU (once; coordinator then stays on CPU)...",
+              flush=True)
+        spec = {**plan["clients"][0], "device": "gpu", "grad_checkpoint": False}
+        bootstrap = ResidentLoraClient(plan, spec, records)
+        initial = bootstrap.setup()
+        del bootstrap
+        _release()
+        print("released bootstrap model", flush=True)
     else:
-        _require_combination(plan)
+        print(f"resuming coordinator from {output}", flush=True)
+    state = RunState(output, plan, data_identity(records), initial, resume=resume)
+    print(f"run_id={state.meta['run_id']} committed={state.version}/{plan['rounds']}", flush=True)
+    tracker = None
+    if args.tracking_uri:
+        from .tracking import Tracker
+
+        tracker = Tracker(args.tracking_uri, state.meta["run_id"], "coordinator", plan)
+    tracking = None if tracker is None else (args.tracking_uri, tracker.run_id)
+    evaluator = Evaluator(output, plan, Path(args.data), tracking=tracking)
+    if state.version == plan["rounds"]:
+        print(f"data {plan['data_size']} already committed; only pending evaluations run", flush=True)
+        evaluator.start()
+        evaluator.resubmit(state.version)
+    else:
+        serve(state, f"{host}:{args.port}", secret, evaluator, tracker, wait=False)
+    pending.append((state, evaluator, tracker))
+    return {"data_size": plan["data_size"], "run_id": state.meta["run_id"],
+            "committed_version": state.version, "output": str(output)}
+
+
+def _worker(args, plan, records, secret, later):
+    from .flower import PersistentClient, connect
+
+    output = phase_directory(args.output, plan)
+    meta_path = output / "worker.json"
+    if meta_path.exists():
+        meta = json.loads(meta_path.read_text())
+        if meta.get("prepared_version") == plan["rounds"] - 1:
+            print(f"=== data {plan['data_size']}: this worker already prepared the final round; "
+                  f"skipping. If the coordinator still needs it, rerun with --data-size "
+                  f"{plan['data_size']}", flush=True)
+            return {"data_size": plan["data_size"], "skipped": "final round already prepared"}
+    print(f"=== data {plan['data_size']}: loading {args.client} (model + LoRA); "
+          "first load can take a minute...", flush=True)
+    backend = _backend(plan, args.client, records)
+    print(f"ready placement={backend.placement()}", flush=True)
+    client = PersistentClient(backend, plan, args.client, data_identity(records), output, secret)
+    client.tracking_uri = args.tracking_uri
+    budget = max(args.reconnect_seconds, LATER_PHASE_RECONNECT_S) if later else args.reconnect_seconds
+    try:
+        connect(client, args.server, reconnect_seconds=budget)
+    except BaseException:
+        client.close_tracking("FAILED")
+        raise
+    client.close_tracking()
+    del client, backend
+    _release()
+    return {"data_size": plan["data_size"], "client": args.client, "checkpoint": str(output)}
+
+
+def execute(args, get_token):
+    action = args.federation_action
+    if action == "tracking-server":
+        return _tracking_server(args)
+    sizes = data_sizes(Path(args.config), args.data_size)
+    plans = [load_plan(Path(args.config), args.mode, size) for size in sizes]
+    results = []
+    if action in {"coordinator", "worker"}:
+        for plan in plans:
+            _require_combination(plan)
         secret = get_token()
-        records = _records(args, plan)
-        data_hash = data_identity(records)
         # Keep optional upstream analytics off the critical training/network path.
         os.environ.setdefault("FLWR_TELEMETRY_ENABLED", "0")
-        try:
-            from .flower import PersistentClient, connect, serve
-        except ModuleNotFoundError as exc:
-            if exc.name == "flwr":
-                raise RuntimeError("install the federation extra: uv sync --extra federation") from exc
-            raise
-        if action == "coordinator":
-            from .backend import ResidentLoraClient
-            from .state import RunState
-
-            host = bind_address(args.host)
-            if not 1 <= args.port <= 65535:
-                raise ValueError("port must be between 1 and 65535")
-            initial = None
-            if not args.resume:
-                # Bootstrap a common adapter once, then free the model. Reduction is CPU NumPy.
-                print("bootstrapping initial adapter on GPU (once; coordinator then stays on CPU)...",
-                      flush=True)
-                spec = {**plan["clients"][0], "device": "gpu", "grad_checkpoint": False}
-                bootstrap = ResidentLoraClient(plan, spec, records)
-                initial = bootstrap.setup()
-                del bootstrap
-                gc.collect()
-                import mlx.core as mx
-
-                mx.clear_cache()
-                print("released bootstrap model", flush=True)
-            else:
-                print(f"resuming coordinator from {args.output}", flush=True)
-            state = RunState(Path(args.output), plan, data_hash, initial, resume=args.resume)
-            print(f"run_id={state.meta['run_id']} committed={state.version}/{plan['rounds']}",
-                  flush=True)
-            from .evaluate import Evaluator
-
-            evaluator = Evaluator(Path(args.output), plan, Path(args.data))
-            serve(state, f"{host}:{args.port}", secret, evaluator)
-            result = {"run_id": state.meta["run_id"], "committed_version": state.version,
-                      "scope": plan["scope"]}
-        else:
+        if importlib.util.find_spec("flwr") is None:
+            raise RuntimeError("install the federation extra: uv sync --extra federation")
+        if action == "worker":
             _address(args.server)
             if not 1 <= args.reconnect_seconds <= 86400:
                 raise ValueError("reconnect-seconds must be between 1 and 86400")
-            print(f"loading {args.client} (model + LoRA); first load can take a minute...",
-                  flush=True)
-            backend = _backend(plan, args.client, records)
-            print(f"ready placement={backend.placement()}", flush=True)
-            client = PersistentClient(backend, plan, args.client, data_hash,
-                                      Path(args.output), secret)
-            connect(client, args.server, reconnect_seconds=args.reconnect_seconds)
-            result = {"client": args.client, "checkpoint": str(Path(args.output)),
-                      "scope": plan["scope"]}
+        from .flower import finish
+
+        pending = []
+        try:
+            for index, plan in enumerate(plans):
+                records = _records(args, plan)
+                if action == "coordinator":
+                    results.append(_coordinator(args, plan, records, secret, pending))
+                else:
+                    results.append(_worker(args, plan, records, secret, later=index > 0))
+            for state, evaluator, tracker in pending:
+                finish(state, evaluator, tracker)
+        except BaseException:
+            for _, evaluator, tracker in pending:
+                evaluator.terminate()
+                if tracker is not None:
+                    tracker.close("FAILED")
+            raise
+        result = {"phases": results, "scope": plans[0]["scope"]}
+    else:
+        for plan in plans:
+            if action == "plan":
+                results.append({**plan, "backend_support": {
+                    "gpu": "implemented; each device requires execution preflight",
+                    "gpu_ane": "existing ANE suffix; each device requires execution preflight",
+                    "ane": "unavailable: standalone Qwen3 trainer is not implemented",
+                }})
+            elif action == "prepare":
+                from macreduce.train.finetune import prepare_dataset
+
+                prepare_dataset(Path(args.data))
+                results.append({"data_size": plan["data_size"],
+                                "data_sha256": data_identity(_records(args, plan)),
+                                "train_examples": plan["train_examples"]})
+            else:
+                row = {"plan": plan, "network": "not checked", "backend": "not executed"}
+                if args.server:
+                    host, port = _address(args.server)
+                    with socket.create_connection((host, port), timeout=5):
+                        row["network"] = "TCP reachable; authenticated identity checked when worker joins"
+                if args.execute:
+                    if not args.client:
+                        raise ValueError("--execute preflight requires --client")
+                    _require_combination(plan)
+                    backend = _backend(plan, args.client, _records(args, plan))
+                    row["backend"] = {"forward_backward_preflight": "passed",
+                                      "placement": backend.placement()}
+                    del backend
+                    _release()
+                results.append(row)
+        result = results[0] if len(results) == 1 else results
     text = json.dumps(result, indent=2, allow_nan=False)
     if action in {"plan", "check"} and args.output:
         path = Path(args.output)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text + "\n")
     print(text)
+    return None

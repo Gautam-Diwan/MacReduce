@@ -13,7 +13,7 @@ def test_plan_enables_int8_packed_local_steps():
     plan = load_plan(Path("configs/federation.yaml"))
     assert plan["wire"] == "int8"
     assert plan["pack_sequences"] is True
-    assert plan["local_steps"] == 8
+    assert plan["local_steps"] == 32
     assert plan["keep_generations"] == 2
     by_id = {row["id"]: row for row in plan["clients"]}
     assert by_id["m4-pro-gpu"]["compute_dtype"] == "bfloat16"

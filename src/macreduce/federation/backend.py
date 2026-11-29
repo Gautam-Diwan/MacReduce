@@ -109,6 +109,7 @@ class ResidentLoraClient:
         self.updates = 0
         self.model = None
         self._compiled_step = None
+        self.last_steps = []
 
     def setup(self) -> dict:
         if self.spec["device"] == "ane":
@@ -243,13 +244,16 @@ class ResidentLoraClient:
         self.load_adapter(start)
         tokens_total, loss_total = 0, 0.0
         steps = self.plan["local_steps"] if steps is None else steps
+        self.last_steps = []
+        step_started = time.perf_counter()
         bar = tqdm(total=steps, desc=self.spec["id"], unit="step", dynamic_ncols=True)
         try:
             for _step in range(steps):
                 if self._compiled_step is not None:
                     batch, lengths = self._batch(self.spec["microbatch"])
-                    loss, tokens = self._compiled_step(self.mx.array(batch), self.mx.array(lengths))
-                    self.mx.eval(loss, tokens, self.model.parameters(), self.optimizer.state)
+                    loss, tokens, norm = self._compiled_step(self.mx.array(batch),
+                                                             self.mx.array(lengths))
+                    self.mx.eval(loss, tokens, norm, self.model.parameters(), self.optimizer.state)
                     used = int(tokens)
                     step_loss = float(mlx_to_numpy(loss, self.mx).item())
                     if used < 1 or not math.isfinite(step_loss):
@@ -259,11 +263,12 @@ class ResidentLoraClient:
                     tokens_total += used
                     loss_total += step_loss * used
                     self.updates += 1
+                    step_started = self._record_step(step_loss, used, step_started, norm)
                     bar.set_postfix(loss=f"{step_loss:.4f}", tokens=tokens_total, refresh=False)
                     bar.update(1)
                     continue
                 accumulated = None
-                update_tokens = 0
+                update_tokens, update_loss = 0, 0.0
                 for _ in range(self.spec["accumulation"]):
                     batch, lengths = self._batch(self.spec["microbatch"])
                     loss, grad, tokens = self._grad(batch, lengths)
@@ -277,17 +282,19 @@ class ResidentLoraClient:
                         lambda left, right: left + right, accumulated, weighted
                     )
                     update_tokens += tokens
+                    update_loss += step_loss * tokens
                     tokens_total += tokens
                     loss_total += float(mlx_to_numpy(loss, self.mx).item()) * tokens
                 grad = tree_map(
                     lambda value, update_tokens=update_tokens: value / update_tokens, accumulated
                 )
                 clip = self.plan["recipe"]["max_grad_norm"]
-                if clip is not None:
-                    grad, _ = self.optim.clip_grad_norm(grad, clip)
+                grad, norm = self.optim.clip_grad_norm(grad, math.inf if clip is None else clip)
                 self.optimizer.update(self.model, grad)
                 self.mx.eval(self.model.parameters(), self.optimizer.state)
                 self.updates += 1
+                step_started = self._record_step(update_loss / update_tokens, update_tokens,
+                                                 step_started, norm)
                 bar.set_postfix(loss=f"{loss_total / tokens_total:.4f}", tokens=tokens_total,
                                 refresh=False)
                 bar.update(1)
@@ -303,6 +310,15 @@ class ResidentLoraClient:
                        "peak_memory_bytes": int(self.mx.get_peak_memory()),
                        "pack_sequences": self.plan["pack_sequences"],
                        "placement": self.placement()}
+
+    def _record_step(self, loss: float, tokens: int, started: float, grad_norm) -> float:
+        now = time.perf_counter()
+        self.last_steps.append({"update": self.updates, "loss": loss, "tokens": tokens,
+                                "seconds": now - started,
+                                "learning_rate": float(self.optimizer.learning_rate),
+                                "grad_norm": float(mlx_to_numpy(grad_norm, self.mx)),
+                                "t": time.time()})
+        return now
 
     def save(self, path: Path):
         from macreduce.train.loop import _arrays
@@ -347,9 +363,8 @@ class ResidentLoraClient:
         @partial(self.mx.compile, inputs=state, outputs=state)
         def fused(tokens, lengths):
             (loss, tokens_used), grad = self.loss_and_grad(self.model, tokens, lengths)
-            if clip is not None:
-                grad, _ = self.optim.clip_grad_norm(grad, clip)
+            grad, norm = self.optim.clip_grad_norm(grad, math.inf if clip is None else clip)
             self.optimizer.update(self.model, grad)
-            return loss, tokens_used
+            return loss, tokens_used, norm
 
         self._compiled_step = fused

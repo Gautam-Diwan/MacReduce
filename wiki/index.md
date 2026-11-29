@@ -60,6 +60,7 @@ This wiki contains maintained synthesis, not a claim that every linked source ha
 ## Decisions
 
 - [Decision 0003 Build a phase-placement scheduler and benchmark, not a fabric](decisions/0003-build-target.md)
+- [Decision 0004 Federated run configuration: 32 local steps, data presets, MLflow](decisions/0004-federated-run-configuration.md)
 - [Decision 0002 Preserve measurement and objective semantics](decisions/0002-measurements.md)
 - [Decision 0001 Trainer first over Wi-Fi (superseded)](decisions/0001-scope.md)
 

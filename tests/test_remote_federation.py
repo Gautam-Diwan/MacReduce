@@ -5,6 +5,7 @@ are validated separately; the mode parametrization tests cohort orchestration.
 """
 
 import functools
+import importlib.util
 import io
 import json
 import math
@@ -29,6 +30,7 @@ from macreduce.federation.evaluate import Evaluator, due, recorded
 from macreduce.federation.lora_client import BackendUnavailable
 from macreduce.federation.plan import (
     bind_address,
+    data_sizes,
     fingerprint,
     format_tailscale,
     load_plan,
@@ -129,29 +131,42 @@ def test_modes_configurable_batches_and_disjoint_shards():
     assert plan()["coordinator"] == "m4-air"
 
 
-def test_full_run_uses_reference_schedule_and_evaluation():
-    config = load_plan(Path("configs/federation.yaml"))
-    assert config["rounds"] * config["local_steps"] == 800
-    assert config["recipe"]["lr_schedule"] == DEFAULT_RECIPE["lr_schedule"]
-    assert config["evaluation"] == {"every_rounds": 10, "val_batches": 40}
-    assert due(config, 0) == [("validation", 40)]
-    assert due(config, 7) == []
-    assert due(config, 50) == [("validation", 40)]
-    assert due(config, 100) == [("validation", 40), ("validation", -1), ("test", -1)]
+def test_data_presets_are_three_epoch_runs_at_32_local_steps():
+    path = Path("configs/federation.yaml")
+    assert data_sizes(path) == ["4096"]
+    assert data_sizes(path, "both") == ["4096", "12288"]
+    assert data_sizes(path, "12288") == ["12288"]
+    with pytest.raises(ValueError, match="data size must be one of"):
+        data_sizes(path, "8192")
+    small, large = (load_plan(path, data_size=size) for size in ("4096", "12288"))
+    assert small["local_steps"] == large["local_steps"] == 32
+    assert small["rounds"] * 32 == 800 and small["train_examples"] == 4096
+    assert large["rounds"] * 32 == 2560 and large["train_examples"] == 12288
+    assert small["evaluation"] == {"every_rounds": 5, "val_batches": 40}
+    assert large["evaluation"] == {"every_rounds": 10, "val_batches": 40}
+    assert small["recipe"]["lr_schedule"] == DEFAULT_RECIPE["lr_schedule"]
+    assert fingerprint(small) != fingerprint(large)
+    assert due(small, 0) == [("validation", 40)]
+    assert due(small, 7) == []
+    assert due(small, 10) == [("validation", 40)]
+    assert due(small, 25) == [("validation", 40), ("validation", -1), ("test", -1)]
 
 
-def test_evaluation_config_is_validated(tmp_path):
+def test_data_presets_and_evaluation_are_validated(tmp_path):
     path = tmp_path / "federation.yaml"
     text = Path("configs/federation.yaml").read_text()
-    path.write_text(text.replace("every_rounds: 10", "every_rounds: 0"))
-    with pytest.raises(ValueError, match="every_rounds"):
+    path.write_text(text.replace("eval_every_rounds: 5", "eval_every_rounds: 0"))
+    with pytest.raises(ValueError, match="eval_every_rounds"):
         load_plan(path)
-    path.write_text(text.replace("val_batches: 40", "val_batches: 40\n  extra: 1"))
-    with pytest.raises(ValueError, match="evaluation takes"):
+    path.write_text(text.replace("val_batches: 40", "val_batches: 40\n  every_rounds: 3"))
+    with pytest.raises(ValueError, match="evaluation takes val_batches"):
+        load_plan(path)
+    path.write_text(text.replace('"4096":', "4096:"))
+    with pytest.raises(ValueError, match="quoted names"):
         load_plan(path)
 
 
-def _fake_evaluations(_plan, _data_dir, root, jobs):
+def _fake_evaluations(_plan, _data_dir, root, jobs, _tracking):
     with (Path(root) / "evaluations.jsonl").open("a") as log:
         while (job := jobs.get()) is not None:
             for split, batches in job["jobs"]:
@@ -159,7 +174,7 @@ def _fake_evaluations(_plan, _data_dir, root, jobs):
                                       "batches": batches}) + "\n")
 
 
-def _crash(_plan, _data_dir, _root, _jobs):
+def _crash(_plan, _data_dir, _root, _jobs, _tracking):
     raise SystemExit(3)
 
 
@@ -406,10 +421,18 @@ def test_actual_flower_transport_concurrent_clients(tmp_path, mode):
         port = sock.getsockname()[1]
     address = f"127.0.0.1:{port}"
     errors = []
+    tracker, uri = None, None
+    if mode == "gpu" and importlib.util.find_spec("sqlalchemy") is not None:
+        from macreduce.federation.tracking import Tracker
+
+        uri = f"sqlite:///{tmp_path / 'mlflow.db'}"
+        tracker = Tracker(uri, state.meta["run_id"], "coordinator", config)
+        for client in clients:
+            client.tracking_uri = uri
 
     def server_run():
         try:
-            serve(state, address, SECRET)
+            serve(state, address, SECRET, None, tracker)
         except BaseException as exc:
             errors.append(exc)
 
@@ -440,6 +463,20 @@ def test_actual_flower_transport_concurrent_clients(tmp_path, mode):
     expected = 4 * np.mean(np.arange(1, len(clients) + 1))
     np.testing.assert_allclose(state.adapter["adapter"], [expected, expected])
     assert all(client.backend.calls == 2 for client in clients)
+    if tracker is not None:
+        for client in clients:
+            client.close_tracking()
+        from mlflow.tracking import MlflowClient
+
+        history = MlflowClient(uri).get_metric_history
+        assert [m.step for m in history(tracker.run_id, "round/barrier_s")] == [1, 2]
+        assert len(history(tracker.run_id, "round/global_update_norm")) == 2
+        worker = clients[0].root
+        assert (worker / "system-summary.json").exists()
+        runs = MlflowClient(uri).search_runs(
+            [MlflowClient(uri).get_experiment_by_name("macreduce-federation").experiment_id])
+        assert len(runs) == 1 + len(clients)
+        assert all(run.info.status == "FINISHED" for run in runs)
 
 
 def test_failed_local_round_restores_previous_trainer_state(tmp_path, monkeypatch):
