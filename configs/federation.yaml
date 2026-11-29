@@ -2,7 +2,9 @@
 #   compute_dtype  per Mac, frozen base only (GPU fast path). Need not match across machines.
 #   LoRA + AdamW   float32 on every Mac (fp16 AdamW eps underflows to 0 and NaNs).
 #   wire           int8 with error feedback (bytes, so we can sync more often).
-# Packed 512-token rows, 8 local steps, 3 rounds. Not a three-epoch curve.
+# Full curve: each client holds 266-273 packed 512-token rows, so 100 rounds x 8 local
+# steps = 800 steps per client, about three epochs. Same schedule shape as the single-Mac
+# reference: 300-step linear warmup, cosine to 1e-6 (recipe default).
 # Tokens/credentials/Tailscale IPs do not belong in this shared file.
 # Coordinator runs on m4-air together with that machine's training worker.
 schema: 1
@@ -28,11 +30,11 @@ machines:
   m1-air:
     microbatch: 1
     accumulation: 1
-    grad_checkpoint: true
+    grad_checkpoint: false
     compute_dtype: float16
     weight: 1.0
 training:
-  rounds: 3
+  rounds: 100
   local_steps: 8
   pack_sequences: true
   wire: int8
@@ -43,11 +45,14 @@ training:
   round_timeout: 1800
 data:
   train_examples: 4096
+# Coordinator-side, separate process. A full validation pass is ~9 minutes on the M4 Air,
+# so periodic checks score a fixed seeded subset; the last version gets full validation + test.
+evaluation:
+  every_rounds: 10
+  val_batches: 40
 recipe:
   rank: 8
   scale: 2.0
   dropout: 0.0
   weight_decay: 0.01
   max_grad_norm: 1.0
-  # 3 rounds x 8 steps cannot host the 300-step cosine warmup. Full-curve schedule is TODO.
-  lr_schedule: null

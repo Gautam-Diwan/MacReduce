@@ -123,6 +123,13 @@ def load_plan(path: Path, mode: str | None = None) -> dict:
     if warmup >= rounds * local_steps:
         msg = f"warmup {warmup} must be shorter than {rounds * local_steps} local steps"
         raise ValueError(msg)
+    evaluation = body.get("evaluation") or {}
+    if not isinstance(evaluation, dict) or set(evaluation) - {"every_rounds", "val_batches"}:
+        raise ValueError("evaluation takes every_rounds and val_batches")
+    evaluation = {
+        "every_rounds": positive(evaluation.get("every_rounds", 10), "every_rounds", rounds),
+        "val_batches": positive(evaluation.get("val_batches", 40), "val_batches", 100000),
+    }
     return {
         "schema": 1, "mode": mode, "coordinator": coordinator, "clients": clients,
         "implementation_sha256": implementation_hash(),
@@ -135,6 +142,7 @@ def load_plan(path: Path, mode: str | None = None) -> dict:
         "rounds": rounds, "local_steps": local_steps,
         "wire": codec, "pack_sequences": packed, "keep_generations": keep,
         "learning_rate": float(lr), "round_timeout": deadline, "recipe": recipe,
+        "evaluation": evaluation,
         "scope": "explicit fixed-round pilot; hardware batch/sync calibration is TODO",
     }
 

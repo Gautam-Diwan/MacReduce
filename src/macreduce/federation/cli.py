@@ -145,7 +145,10 @@ def execute(args, get_token):
             state = RunState(Path(args.output), plan, data_hash, initial, resume=args.resume)
             print(f"run_id={state.meta['run_id']} committed={state.version}/{plan['rounds']}",
                   flush=True)
-            serve(state, f"{host}:{args.port}", secret)
+            from .evaluate import Evaluator
+
+            evaluator = Evaluator(Path(args.output), plan, Path(args.data))
+            serve(state, f"{host}:{args.port}", secret, evaluator)
             result = {"run_id": state.meta["run_id"], "committed_version": state.version,
                       "scope": plan["scope"]}
         else:

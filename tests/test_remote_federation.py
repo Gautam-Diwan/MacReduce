@@ -25,6 +25,7 @@ from macreduce.federation.backend import (
     packed_rows,
     sample_indices,
 )
+from macreduce.federation.evaluate import Evaluator, due, recorded
 from macreduce.federation.lora_client import BackendUnavailable
 from macreduce.federation.plan import (
     bind_address,
@@ -35,6 +36,7 @@ from macreduce.federation.plan import (
     summarize_tailscale,
 )
 from macreduce.federation.state import RunState, pack_adapter, unpack_adapter
+from macreduce.train.finetune import DEFAULT_RECIPE
 
 flwr = pytest.importorskip("flwr", reason="install the federation extra to test Flower transport")
 from flwr.common import FitIns, GetPropertiesIns, Parameters, ndarrays_to_parameters  # noqa: E402
@@ -122,9 +124,68 @@ def test_modes_configurable_batches_and_disjoint_shards():
         assert sum(row["weight"] for row in config["clients"]) == pytest.approx(1)
         shards = [shard_indices(config, row["id"], 31) for row in config["clients"]]
         assert sorted(functools.reduce(operator.iadd, shards, [])) == list(range(31))
-    assert plan()["clients"][-1]["grad_checkpoint"] is True
+    assert all(row["grad_checkpoint"] is False for row in plan()["clients"])
     assert all(row["compile_step"] is True for row in plan()["clients"])
     assert plan()["coordinator"] == "m4-air"
+
+
+def test_full_run_uses_reference_schedule_and_evaluation():
+    config = load_plan(Path("configs/federation.yaml"))
+    assert config["rounds"] * config["local_steps"] == 800
+    assert config["recipe"]["lr_schedule"] == DEFAULT_RECIPE["lr_schedule"]
+    assert config["evaluation"] == {"every_rounds": 10, "val_batches": 40}
+    assert due(config, 0) == [("validation", 40)]
+    assert due(config, 7) == []
+    assert due(config, 50) == [("validation", 40)]
+    assert due(config, 100) == [("validation", 40), ("validation", -1), ("test", -1)]
+
+
+def test_evaluation_config_is_validated(tmp_path):
+    path = tmp_path / "federation.yaml"
+    text = Path("configs/federation.yaml").read_text()
+    path.write_text(text.replace("every_rounds: 10", "every_rounds: 0"))
+    with pytest.raises(ValueError, match="every_rounds"):
+        load_plan(path)
+    path.write_text(text.replace("val_batches: 40", "val_batches: 40\n  extra: 1"))
+    with pytest.raises(ValueError, match="evaluation takes"):
+        load_plan(path)
+
+
+def _fake_evaluations(_plan, _data_dir, root, jobs):
+    with (Path(root) / "evaluations.jsonl").open("a") as log:
+        while (job := jobs.get()) is not None:
+            for split, batches in job["jobs"]:
+                log.write(json.dumps({"version": job["version"], "split": split,
+                                      "batches": batches}) + "\n")
+
+
+def _crash(_plan, _data_dir, _root, _jobs):
+    raise SystemExit(3)
+
+
+def test_evaluator_records_due_versions_and_skips_recorded(tmp_path):
+    config = plan(rounds=4)
+    config["evaluation"] = {"every_rounds": 2, "val_batches": 3}
+    adapter = {"adapter": np.zeros(2, np.float32)}
+    evaluator = Evaluator(tmp_path, config, tmp_path, target=_fake_evaluations)
+    evaluator.start()
+    for version in range(5):
+        evaluator.submit(version, adapter)
+    evaluator.close()
+    assert recorded(tmp_path) == {(0, "validation", 3), (2, "validation", 3),
+                                  (4, "validation", 3), (4, "validation", -1), (4, "test", -1)}
+    resumed = Evaluator(tmp_path, config, tmp_path, target=_fake_evaluations)
+    resumed.start()
+    assert resumed.resubmit(4) == []
+    resumed.close()
+
+
+def test_dead_evaluator_is_an_error_not_a_skipped_metric(tmp_path):
+    evaluator = Evaluator(tmp_path, plan(), tmp_path, target=_crash)
+    evaluator.start()
+    evaluator.process.join(timeout=30)
+    with pytest.raises(RuntimeError, match="evaluation process exited with code 3"):
+        evaluator.submit(0, {"adapter": np.zeros(2, np.float32)})
 
 
 def test_coordinator_must_name_a_configured_machine(tmp_path):

@@ -290,6 +290,7 @@ class FixedCohort(FedAvg):
         self._pulse = None
         self._barriers = []
         self.observe_tailscale = False
+        self.evaluator = None
         self._round_bar = tqdm(
             total=state.plan["rounds"], initial=state.version, desc="rounds",
             unit="round", dynamic_ncols=True)
@@ -428,6 +429,10 @@ class FixedCohort(FedAvg):
                 "peers": paths.get("peers") or [],
                 "reason": paths.get("reason"),
             }
+        if self.evaluator is not None:
+            summary["evaluation_queued"] = [
+                {"split": split, "batches": batches}
+                for split, batches in self.evaluator.submit(self.state.version, self.state.adapter)]
         with (self.state.root / "rounds.jsonl").open("a") as log:
             log.write(json.dumps(summary, allow_nan=False) + "\n")
         self._barriers.append(barrier_s)
@@ -454,10 +459,11 @@ class FixedCohort(FedAvg):
                 {"global_version": self.state.version})
 
 
-def serve(state: RunState, address: str, token: str):
+def serve(state: RunState, address: str, token: str, evaluator=None):
     manager = SimpleClientManager()
     strategy = FixedCohort(state, token)
     strategy.observe_tailscale = _on_tailnet(address)
+    strategy.evaluator = evaluator
     server = Server(client_manager=manager, strategy=strategy)
     server.set_max_workers(len(strategy.expected))
     grpc_server = start_grpc_server(manager, address, max_message_length=MAX_ARTIFACT_BYTES,
@@ -468,6 +474,16 @@ def serve(state: RunState, address: str, token: str):
          f"clients={','.join(sorted(strategy.expected))}; "
          f"wire={state.plan['wire']}; local_steps={state.plan['local_steps']}")
     try:
+        if evaluator is not None:
+            evaluator.start()
+            if state.version == 0:
+                evaluator.submit(0, state.adapter)
+            else:
+                evaluator.resubmit(state.version)
+            spec = state.plan["evaluation"]
+            _say(f"evaluation: validation subset ({spec['val_batches']} batches) every "
+                 f"{spec['every_rounds']} rounds; full validation + test after round "
+                 f"{state.plan['rounds']}; separate process, does not block rounds")
         if strategy.observe_tailscale:
             _record_tailscale(state.root, "listen")
         if remaining:
@@ -480,8 +496,15 @@ def serve(state: RunState, address: str, token: str):
         if strategy.observe_tailscale:
             _record_tailscale(state.root, "finished")
         _say(f"finished committed version {state.version}/{state.plan['rounds']}")
+        if evaluator is not None:
+            _say("workers may exit; waiting for queued evaluations "
+                 "(full validation + test take about 20 minutes on the M4 Air)")
+            evaluator.close()
+            _say(f"evaluations written to {state.root / 'evaluations.jsonl'}")
     finally:
         strategy._close_bars()
+        if evaluator is not None:
+            evaluator.terminate()
         grpc_server.stop(grace=0).wait(timeout=5)
 
 
