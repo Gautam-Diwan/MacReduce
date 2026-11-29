@@ -441,3 +441,11 @@ Compute dtype is now a per-client setting: bfloat16 on the M4s (matches the 4-bi
 ## 2026-11-27 — Implement packed int8 federated training
 
 `configs/federation.yaml` now uses 32 local steps, packed 512-token rows, int8 gRPC payloads with error feedback, and keeps two worker generations. Master LoRA/AdamW stay fp32; the coordinator still commits fp32. GPU clients compile the packed step. Transport tests still run the fp32 path bit-exactly; a new int8 numerical-client test and `tests/test_wire.py` cover the codec. 113 default tests passed. No three-Mac run of this config yet.
+
+## 2026-11-28 — Retain M1 int8 worker metadata and failure excerpts
+
+Added [curated M1 records](../evidence/tailscale-federation-2026-11-28-m1-int8/README.md): final worker receipt, three available trainer metadata files, hostname-redacted Tailscale snapshots, and clearly separated user-provided earlier failure excerpts. The later worker prepared three rounds / 24 updates; coordinator commits are not verified. Original JSON copies have SHA-256 provenance. Tensors, datasets, credentials, personal paths and peer names are excluded; source run files and historical evidence are unchanged. No training or code changes. Indexed the report without promoting whole-cohort status.
+
+Validation: `python tools/wiki.py lint` passed (189 pages, 154 sources, no errors or warnings). JSON/JSONL parsing, byte equality for the four verbatim metadata copies, and targeted credential/address/personal-path checks passed. Structural and redaction checks do not establish training correctness.
+
+Collection correction before commit: the user supplied a later-session terminal excerpt in the workspace, replacing the earlier failure excerpts. Retained and anonymized that supplied output instead; it covers rounds 2–3 and clean shutdown, with final-round metrics matching worker.json. Startup and round-1 terminal output remain unavailable. Updated the evidence report accordingly.

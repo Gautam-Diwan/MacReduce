@@ -26,6 +26,8 @@ This wiki contains maintained synthesis, not a claim that every linked source ha
 - [One-Mac feasibility probe, 2026-10-28](experiments/2026-10-28-one-mac-feasibility.md)
 - [Three-Mac GPU Flower/Tailscale connectivity pilot, 2026-11-24](experiments/2026-11-24-three-mac-gpu-federation.md)
 
+- [M1 Air int8 worker records, 2026-11-28](../evidence/tailscale-federation-2026-11-28-m1-int8/README.md) — worker receipts and earlier failure excerpts; coordinator commits unverified.
+
 ## Implementation guides
 
 - [Validate the MLX path on the M4](guides/mlx-validation.md)
