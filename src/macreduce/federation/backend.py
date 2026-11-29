@@ -152,12 +152,26 @@ class ResidentLoraClient:
             self.packed = packed_rows(self.records, self.tokenizer, self.plan["max_seq_length"])
         self._compile_step()
         # A real forward AND backward must succeed before a client joins a cohort.
+        # Use the packed/compiled path the round will use; a short eager line is not enough.
         before = self.placement()
-        batch, lengths = collate(self.records[:1], self.tokenizer, self.plan["max_seq_length"])
-        loss, grads, _tokens = self._grad(batch, lengths)
-        mx.eval(loss, grads)
-        if not math.isfinite(float(mlx_to_numpy(loss, mx).item())) or not self._finite(grads):
-            raise RuntimeError("backend preflight returned nonfinite loss/gradients")
+        batch, lengths = self._example_batch()
+        if self._compiled_step is not None:
+            from tempfile import TemporaryDirectory
+
+            with TemporaryDirectory() as tmp:
+                self.save(Path(tmp))
+                loss, tokens = self._compiled_step(self.mx.array(batch), self.mx.array(lengths))
+                mx.eval(loss, tokens, self.model.parameters(), self.optimizer.state)
+                step_loss = float(mlx_to_numpy(loss, mx).item())
+                used = int(tokens)
+                self.restore(Path(tmp))
+            if used < 1 or not math.isfinite(step_loss):
+                raise RuntimeError("backend preflight returned nonfinite compiled loss")
+        else:
+            loss, grads, _tokens = self._grad(batch, lengths)
+            mx.eval(loss, grads)
+            if not math.isfinite(float(mlx_to_numpy(loss, mx).item())) or not self._finite(grads):
+                raise RuntimeError("backend preflight returned nonfinite loss/gradients")
         after = self.placement()
         if self.spec["device"] == "gpu_ane" and not (
             after["forward_calls"] > before["forward_calls"]
@@ -201,6 +215,13 @@ class ResidentLoraClient:
         self.model.load_weights(pairs, strict=False)
         self.mx.eval(self.model.parameters())
 
+    def _example_batch(self):
+        if self.packed is not None:
+            pack = self.plan["max_seq_length"]
+            return (np.array([self.packed[0]], dtype=np.int32),
+                    np.array([(0, pack + 1)], dtype=np.int32))
+        return collate(self.records[:1], self.tokenizer, self.plan["max_seq_length"])
+
     def _batch(self, count: int):
         source = self.packed if self.packed is not None else self.records
         indices = sample_indices(len(source), self.cursor, count, self.plan["seed"])
@@ -238,7 +259,9 @@ class ResidentLoraClient:
                     used = int(tokens)
                     step_loss = float(mlx_to_numpy(loss, self.mx).item())
                     if used < 1 or not math.isfinite(step_loss):
-                        raise RuntimeError("nonfinite local update; refusing to publish")
+                        message = (f"nonfinite local update at step {_step + 1}/{steps} "
+                                   f"loss={step_loss!r} tokens={used}")
+                        raise RuntimeError(message)
                     tokens_total += used
                     loss_total += step_loss * used
                     self.updates += 1
@@ -250,8 +273,11 @@ class ResidentLoraClient:
                 for _ in range(self.spec["accumulation"]):
                     batch, lengths = self._batch(self.spec["microbatch"])
                     loss, grad, tokens = self._grad(batch, lengths)
-                    if tokens < 1 or not math.isfinite(float(mlx_to_numpy(loss, self.mx).item())) or not self._finite(grad):
-                        raise RuntimeError("nonfinite local update; refusing to publish")
+                    step_loss = float(mlx_to_numpy(loss, self.mx).item())
+                    if tokens < 1 or not math.isfinite(step_loss) or not self._finite(grad):
+                        message = (f"nonfinite local update at step {_step + 1}/{steps} "
+                                   f"loss={step_loss!r} tokens={tokens}")
+                        raise RuntimeError(message)
                     weighted = tree_map(lambda value, tokens=tokens: value * tokens, grad)
                     accumulated = weighted if accumulated is None else tree_map(
                         lambda left, right: left + right, accumulated, weighted
@@ -319,7 +345,7 @@ class ResidentLoraClient:
     def _compile_step(self):
         self._compiled_step = None
         if not (self.plan["pack_sequences"] and self.spec["accumulation"] == 1
-                and self.spec["device"] == "gpu"):
+                and self.spec["device"] == "gpu" and self.spec.get("compile_step", True)):
             return
         state = [self.model.state, self.optimizer.state]
         clip = self.plan["recipe"]["max_grad_norm"]

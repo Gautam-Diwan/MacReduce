@@ -79,12 +79,15 @@ def load_plan(path: Path, mode: str | None = None) -> dict:
                 raise ValueError(msg)
             if device == "gpu_ane" and compute_dtype != "float16":
                 raise ValueError("gpu_ane requires compute_dtype float16; ANEForge programs are fp16")
+            compile_step = local.get("compile_step", True)
+            if type(compile_step) is not bool:
+                raise ValueError("compile_step must be true or false")
             clients.append({
                 "id": f"{machine}-{device}", "machine": machine, "device": device,
                 "microbatch": positive(local.get("microbatch", 1), "microbatch", 64),
                 "accumulation": positive(local.get("accumulation", 1), "accumulation", 64),
                 "grad_checkpoint": checkpoint, "weight": float(weight),
-                "compute_dtype": compute_dtype,
+                "compute_dtype": compute_dtype, "compile_step": compile_step,
             })
     total = sum(row["weight"] for row in clients)
     for row in clients:

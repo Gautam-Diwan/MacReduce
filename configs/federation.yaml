@@ -30,6 +30,8 @@ machines:
     accumulation: 1
     grad_checkpoint: true
     compute_dtype: float16
+    # 2026-11-28: packed compiled fp16 step was nonfinite on this M1. Eager packed stays on.
+    compile_step: false
     weight: 1.0
 training:
   rounds: 3

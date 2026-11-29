@@ -122,6 +122,9 @@ def test_modes_configurable_batches_and_disjoint_shards():
         shards = [shard_indices(config, row["id"], 31) for row in config["clients"]]
         assert sorted(functools.reduce(operator.iadd, shards, [])) == list(range(31))
     assert plan()["clients"][-1]["grad_checkpoint"] is True
+    by_id = {row["id"]: row for row in plan()["clients"]}
+    assert by_id["m1-air-gpu"]["compile_step"] is False
+    assert by_id["m4-air-gpu"]["compile_step"] is True
     assert plan()["coordinator"] == "m4-air"
 
 
