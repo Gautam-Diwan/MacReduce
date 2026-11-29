@@ -35,11 +35,12 @@ from flwr.compat.client.app import start_client_internal
 from flwr.compat.server.grpc_bidi.grpc_server import start_grpc_server
 from flwr.server import Server, SimpleClientManager
 from flwr.server.strategy import FedAvg
+from tqdm import tqdm
 
 from macreduce.cluster.artifacts import CONTROL_RESPONSE_BYTES, MAX_ARTIFACT_BYTES
 from macreduce.cluster.coordinator import atomic_write
 
-from .plan import client_spec, fingerprint
+from .plan import capture_tailscale, client_spec, fingerprint, format_tailscale
 from .state import RunState, tensor_digest
 from .wire import decode, encode, layout, pack_encoded, quantize_delta, unpack_encoded
 
@@ -50,7 +51,21 @@ def check_flower_version():
 
 
 def _say(message: str) -> None:
-    print(message, flush=True)
+    tqdm.write(message)
+
+
+def _on_tailnet(address: str) -> bool:
+    return address.rsplit(":", 1)[0] not in {"127.0.0.1", "localhost", "::1"}
+
+
+def _record_tailscale(directory: Path, event: str) -> dict:
+    snapshot = capture_tailscale()
+    snapshot["event"] = event
+    snapshot["captured_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    with (directory / "tailscale.jsonl").open("a") as log:
+        log.write(json.dumps(snapshot, allow_nan=False) + "\n")
+    _say(format_tailscale(snapshot))
+    return snapshot
 
 
 def _clock(seconds) -> str:
@@ -62,21 +77,27 @@ def _clock(seconds) -> str:
 
 
 class _Pulse:
-    """Daemon status line while Flower blocks on the other Macs."""
+    """Elapsed-seconds bar while Flower blocks on the other Macs."""
 
-    def __init__(self, message: str, interval=15.0):
+    def __init__(self, desc: str, total=None):
         self._stop = threading.Event()
-        self._thread = threading.Thread(
-            target=self._run, args=(message, interval), daemon=True, name="macreduce-progress")
-        self._thread.start()
+        self._bar = tqdm(total=total, desc=desc, unit="s", leave=False, dynamic_ncols=True)
+        self._thread = None
+        if not self._bar.disable:
+            self._thread = threading.Thread(
+                target=self._run, daemon=True, name="macreduce-progress")
+            self._thread.start()
 
-    def _run(self, message, interval):
-        started = time.perf_counter()
-        while not self._stop.wait(interval):
-            _say(f"{message} elapsed {_clock(time.perf_counter() - started)}")
+    def _run(self):
+        while not self._stop.wait(1.0):
+            if self._bar.total is not None and self._bar.n >= self._bar.total:
+                self._bar.total = self._bar.n + 15
+            self._bar.update(1)
 
     def stop(self):
         self._stop.set()
+        self._bar.colour = "green"
+        self._bar.close()
 
 
 def signed(body, token):
@@ -135,6 +156,7 @@ class PersistentClient(Client):
                 raise ValueError("worker checkpoint identity differs; use a new output directory")
             self.backend.restore(self.root / self.meta.get("generation", "initial"))
         self.residual = self._load_residual()
+        self.observe_tailscale = False
 
     def _adapter_schema(self):
         snapshot = self.backend.snapshot()
@@ -251,6 +273,8 @@ class PersistentClient(Client):
                     "delta_hash": tensor_digest(form.names, arrays), "metrics": metrics}
         examples = self.spec["microbatch"] * self.spec["accumulation"] * self.plan["local_steps"]
         _say(f"{self.name}: update sent; idle until next hello")
+        if self.observe_tailscale:
+            _record_tailscale(self.root, f"round-{current}")
         return FitRes(Status(Code.OK, "prepared"), ndarrays_to_parameters(arrays), examples,
                       {"envelope": signed(response, self.token)})
 
@@ -265,6 +289,10 @@ class FixedCohort(FedAvg):
         self._fit_started = None
         self._pulse = None
         self._barriers = []
+        self.observe_tailscale = False
+        self._round_bar = tqdm(
+            total=state.plan["rounds"], initial=state.version, desc="rounds",
+            unit="round", dynamic_ncols=True)
         encoded = encode(state.adapter, state.plan["wire"])
         form = layout(state.meta["schema"], state.plan["wire"])
         super().__init__(fraction_evaluate=0, min_fit_clients=len(self.expected),
@@ -282,20 +310,34 @@ class FixedCohort(FedAvg):
             self._pulse.stop()
             self._pulse = None
 
+    def _close_bars(self):
+        self._stop_pulse()
+        if self._round_bar is not None:
+            self._round_bar.close()
+            self._round_bar = None
+
     def configure_fit(self, server_round, parameters, client_manager):
         self._stop_pulse()
         hello_started = time.perf_counter()
         timeout = self.state.plan["round_timeout"]
         need = len(self.expected)
         current, total = self.state.version + 1, self.state.plan["rounds"]
-        _say(f"round {current}/{total}: waiting for {need} clients (timeout {_clock(timeout)})")
         deadline = time.monotonic() + timeout
-        while not client_manager.wait_for(
-                need, timeout=min(10.0, max(0.0, deadline - time.monotonic()))):
-            if time.monotonic() >= deadline:
-                raise RuntimeError("fixed cohort did not connect; no round was committed")
-            _say(f"still waiting for clients {len(client_manager.all())}/{need} "
-                 f"({_clock(deadline - time.monotonic())} until timeout)")
+        bar = tqdm(total=need, desc=f"round {current}/{total} clients", unit="mac",
+                   leave=False, dynamic_ncols=True)
+        try:
+            while not client_manager.wait_for(
+                    need, timeout=min(10.0, max(0.0, deadline - time.monotonic()))):
+                if time.monotonic() >= deadline:
+                    raise RuntimeError("fixed cohort did not connect; no round was committed")
+                bar.n = min(len(client_manager.all()), need)
+                bar.set_postfix_str(f"{_clock(deadline - time.monotonic())} left")
+                bar.refresh()
+            bar.n = need
+            bar.colour = "green"
+            bar.refresh()
+        finally:
+            bar.close()
         proxies = list(client_manager.all().values())
         if len(proxies) != len(self.expected):
             raise RuntimeError("unexpected additional clients; refusing ambiguous cohort")
@@ -328,7 +370,10 @@ class FixedCohort(FedAvg):
         _say(f"round {current}/{total}: dispatched {', '.join(sorted(by_name))} "
              f"hello {_clock(self._hello_s)}; {self.state.plan['local_steps']} local steps "
              f"wire={self.state.plan['wire']}")
-        self._pulse = _Pulse(f"round {current}/{total}: waiting for client updates")
+        expected = None
+        if self._barriers:
+            expected = max(1, round(sum(self._barriers) / len(self._barriers)))
+        self._pulse = _Pulse(f"round {current}/{total} waiting", total=expected)
         return jobs
 
     def aggregate_fit(self, _server_round, results, failures):
@@ -374,6 +419,15 @@ class FixedCohort(FedAvg):
                 for name, (_, receipt) in updates.items()
             },
         }
+        if self.observe_tailscale:
+            paths = _record_tailscale(self.state.root, f"round-{self.state.version}")
+            summary["tailscale"] = {
+                "available": paths.get("available"),
+                "self": paths.get("self"),
+                "backend_state": paths.get("backend_state"),
+                "peers": paths.get("peers") or [],
+                "reason": paths.get("reason"),
+            }
         with (self.state.root / "rounds.jsonl").open("a") as log:
             log.write(json.dumps(summary, allow_nan=False) + "\n")
         self._barriers.append(barrier_s)
@@ -389,6 +443,11 @@ class FixedCohort(FedAvg):
         _say(f"committed global version {self.state.version}/{self.state.plan['rounds']} "
              f"barrier={_clock(barrier_s)} hello={_clock(self._hello_s)} | "
              f"{' | '.join(parts)} | {eta}")
+        if self._round_bar is not None:
+            self._round_bar.set_postfix_str(f"barrier={_clock(barrier_s)} {eta}")
+            self._round_bar.update(1)
+            if left == 0:
+                self._round_bar.colour = "green"
         encoded = encode(self.state.adapter, self.state.plan["wire"])
         form = layout(self.state.meta["schema"], self.state.plan["wire"])
         return (ndarrays_to_parameters([encoded[name] for name in form.names]),
@@ -398,6 +457,7 @@ class FixedCohort(FedAvg):
 def serve(state: RunState, address: str, token: str):
     manager = SimpleClientManager()
     strategy = FixedCohort(state, token)
+    strategy.observe_tailscale = _on_tailnet(address)
     server = Server(client_manager=manager, strategy=strategy)
     server.set_max_workers(len(strategy.expected))
     grpc_server = start_grpc_server(manager, address, max_message_length=MAX_ARTIFACT_BYTES,
@@ -408,6 +468,8 @@ def serve(state: RunState, address: str, token: str):
          f"clients={','.join(sorted(strategy.expected))}; "
          f"wire={state.plan['wire']}; local_steps={state.plan['local_steps']}")
     try:
+        if strategy.observe_tailscale:
+            _record_tailscale(state.root, "listen")
         if remaining:
             _say(f"{remaining} rounds to run; start the workers now")
             server.fit(remaining, timeout=state.plan["round_timeout"])
@@ -415,9 +477,11 @@ def serve(state: RunState, address: str, token: str):
             _say("no remaining rounds")
         _say("disconnecting workers")
         server.disconnect_all_clients(timeout=5)
+        if strategy.observe_tailscale:
+            _record_tailscale(state.root, "finished")
         _say(f"finished committed version {state.version}/{state.plan['rounds']}")
     finally:
-        strategy._stop_pulse()
+        strategy._close_bars()
         grpc_server.stop(grace=0).wait(timeout=5)
 
 
@@ -435,6 +499,9 @@ def connect(client: PersistentClient, address: str, *, reconnect_seconds=60):
     deadline = None
     previous_version = None
     _say(f"{client.name}: connecting to {address}")
+    client.observe_tailscale = _on_tailnet(address)
+    if client.observe_tailscale:
+        _record_tailscale(client.root, "connect")
     while True:
         try:
             client_session(client, address)

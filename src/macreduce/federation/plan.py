@@ -175,3 +175,78 @@ def bind_address(value: str) -> str:
     )):
         raise ValueError("bind to loopback or the Mac's Tailscale IPv4; wildcard/public binds refused")
     return str(address)
+
+
+def summarize_tailscale(status: dict) -> dict:
+    """Classify peer paths from `tailscale status --json`. Addresses are dropped."""
+    self = status.get("Self") or {}
+    peers = []
+    for peer in (status.get("Peer") or {}).values():
+        if not isinstance(peer, dict):
+            continue
+        cur = peer.get("CurAddr") or ""
+        relay = peer.get("Relay") or ""
+        peer_relay = peer.get("PeerRelay") or ""
+        if not peer.get("Online"):
+            kind = "offline"
+        elif cur:
+            kind = "direct"
+        elif peer_relay:
+            kind = "peer-relay"
+        elif peer.get("Active"):
+            kind = "derp"
+        else:
+            kind = "idle"
+        host = peer.get("HostName") or peer.get("DNSName") or "unknown"
+        peers.append({
+            "host": str(host).rstrip("."),
+            "online": bool(peer.get("Online")),
+            "active": bool(peer.get("Active")),
+            "path": kind,
+            "relay": relay or None,
+            "rx_bytes": peer.get("RxBytes"),
+            "tx_bytes": peer.get("TxBytes"),
+        })
+    host = self.get("HostName") or self.get("DNSName")
+    return {
+        "available": True,
+        "self": str(host).rstrip(".") if host else None,
+        "backend_state": status.get("BackendState"),
+        "peers": sorted(peers, key=lambda row: row["host"]),
+    }
+
+
+def format_tailscale(snapshot: dict) -> str:
+    if not snapshot.get("available"):
+        return f"tailscale unavailable ({snapshot.get('reason', 'unknown')})"
+    host = snapshot.get("self") or "self"
+    peers = snapshot.get("peers") or []
+    if not peers:
+        return f"tailscale {host}: no peers"
+    parts = []
+    for row in peers:
+        extra = f"/{row['relay']}" if row["path"] == "derp" and row.get("relay") else ""
+        parts.append(f"{row['host']}:{row['path']}{extra}")
+    return f"tailscale {host} " + " ".join(parts)
+
+
+def capture_tailscale() -> dict:
+    binary = shutil.which("tailscale")
+    if binary is None:
+        return {"available": False, "reason": "tailscale not on PATH"}
+    try:
+        result = subprocess.run(  # noqa: S603
+            [binary, "status", "--json"], capture_output=True, text=True, timeout=5, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return {"available": False, "reason": str(exc)}
+    if result.returncode != 0:
+        err = (result.stderr or result.stdout).strip() or f"exit {result.returncode}"
+        return {"available": False, "reason": err[:200]}
+    try:
+        body = json.loads(result.stdout)
+    except json.JSONDecodeError:
+        return {"available": False, "reason": "status --json was not JSON"}
+    if not isinstance(body, dict):
+        return {"available": False, "reason": "status --json was not an object"}
+    return summarize_tailscale(body)

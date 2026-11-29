@@ -25,7 +25,14 @@ from macreduce.federation.backend import (
     sample_indices,
 )
 from macreduce.federation.lora_client import BackendUnavailable
-from macreduce.federation.plan import bind_address, fingerprint, load_plan, shard_indices
+from macreduce.federation.plan import (
+    bind_address,
+    fingerprint,
+    format_tailscale,
+    load_plan,
+    shard_indices,
+    summarize_tailscale,
+)
 from macreduce.federation.state import RunState, pack_adapter, unpack_adapter
 
 flwr = pytest.importorskip("flwr", reason="install the federation extra to test Flower transport")
@@ -147,6 +154,38 @@ def test_standalone_ane_fails_before_any_hardware_import():
     backend = ResidentLoraClient(config, spec, [{"text": "x"}] * 12)
     with pytest.raises(BackendUnavailable, match="standalone ANE"):
         backend.setup()
+
+
+def test_tailscale_status_classifies_direct_derp_and_drops_addresses():
+    snapshot = summarize_tailscale({
+        "BackendState": "Running",
+        "Self": {"HostName": "m4-air", "TailscaleIPs": ["100.64.0.1"]},
+        "Peer": {
+            "k1": {"HostName": "m4-pro", "Online": True, "Active": True,
+                   "CurAddr": "203.0.113.10:41641", "Relay": "nyc",
+                   "RxBytes": 10, "TxBytes": 20},
+            "k2": {"HostName": "m1-air", "Online": True, "Active": True,
+                   "CurAddr": "", "Relay": "nyc", "RxBytes": 1, "TxBytes": 2},
+            "k3": {"HostName": "idle-mac", "Online": True, "Active": False,
+                   "CurAddr": "", "Relay": "sfo", "PeerRelay": ""},
+            "k4": {"DNSName": "peer-relay.tailnet.ts.net.", "Online": True,
+                   "Active": True, "CurAddr": "", "Relay": "sfo",
+                   "PeerRelay": "100.64.0.9:1"},
+        },
+    })
+    encoded = json.dumps(snapshot)
+    assert "203.0.113.10" not in encoded
+    assert "100.64.0.1" not in encoded
+    assert "100.64.0.9" not in encoded
+    by_host = {row["host"]: row for row in snapshot["peers"]}
+    assert by_host["m4-pro"]["path"] == "direct"
+    assert by_host["m1-air"]["path"] == "derp"
+    assert by_host["m1-air"]["relay"] == "nyc"
+    assert by_host["idle-mac"]["path"] == "idle"
+    assert by_host["peer-relay.tailnet.ts.net"]["path"] == "peer-relay"
+    line = format_tailscale(snapshot)
+    assert "m4-pro:direct" in line
+    assert "m1-air:derp/nyc" in line
 
 
 def test_signed_envelopes_and_safe_bind():

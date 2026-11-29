@@ -15,6 +15,7 @@ from importlib.metadata import version
 from pathlib import Path
 
 import numpy as np
+from tqdm import tqdm
 
 from .lora_client import BackendUnavailable
 from .plan import shard_indices
@@ -227,47 +228,52 @@ class ResidentLoraClient:
         self.load_adapter(start)
         tokens_total, loss_total = 0, 0.0
         steps = self.plan["local_steps"]
-        for step in range(steps):
-            if self._compiled_step is not None:
-                batch, lengths = self._batch(self.spec["microbatch"])
-                loss, tokens = self._compiled_step(self.mx.array(batch), self.mx.array(lengths))
-                self.mx.eval(loss, tokens, self.model.parameters(), self.optimizer.state)
-                used = int(tokens)
-                step_loss = float(mlx_to_numpy(loss, self.mx).item())
-                if used < 1 or not math.isfinite(step_loss):
-                    raise RuntimeError("nonfinite local update; refusing to publish")
-                tokens_total += used
-                loss_total += step_loss * used
-                self.updates += 1
-                print(f"{self.spec['id']}: step {step + 1}/{steps} loss={step_loss:.4f} "
-                      f"tokens={tokens_total} {time.perf_counter() - started:.1f}s", flush=True)
-                continue
-            accumulated = None
-            update_tokens = 0
-            for _ in range(self.spec["accumulation"]):
-                batch, lengths = self._batch(self.spec["microbatch"])
-                loss, grad, tokens = self._grad(batch, lengths)
-                if tokens < 1 or not math.isfinite(float(mlx_to_numpy(loss, self.mx).item())) or not self._finite(grad):
-                    raise RuntimeError("nonfinite local update; refusing to publish")
-                weighted = tree_map(lambda value, tokens=tokens: value * tokens, grad)
-                accumulated = weighted if accumulated is None else tree_map(
-                    lambda left, right: left + right, accumulated, weighted
+        bar = tqdm(total=steps, desc=self.spec["id"], unit="step", dynamic_ncols=True)
+        try:
+            for _step in range(steps):
+                if self._compiled_step is not None:
+                    batch, lengths = self._batch(self.spec["microbatch"])
+                    loss, tokens = self._compiled_step(self.mx.array(batch), self.mx.array(lengths))
+                    self.mx.eval(loss, tokens, self.model.parameters(), self.optimizer.state)
+                    used = int(tokens)
+                    step_loss = float(mlx_to_numpy(loss, self.mx).item())
+                    if used < 1 or not math.isfinite(step_loss):
+                        raise RuntimeError("nonfinite local update; refusing to publish")
+                    tokens_total += used
+                    loss_total += step_loss * used
+                    self.updates += 1
+                    bar.set_postfix(loss=f"{step_loss:.4f}", tokens=tokens_total, refresh=False)
+                    bar.update(1)
+                    continue
+                accumulated = None
+                update_tokens = 0
+                for _ in range(self.spec["accumulation"]):
+                    batch, lengths = self._batch(self.spec["microbatch"])
+                    loss, grad, tokens = self._grad(batch, lengths)
+                    if tokens < 1 or not math.isfinite(float(mlx_to_numpy(loss, self.mx).item())) or not self._finite(grad):
+                        raise RuntimeError("nonfinite local update; refusing to publish")
+                    weighted = tree_map(lambda value, tokens=tokens: value * tokens, grad)
+                    accumulated = weighted if accumulated is None else tree_map(
+                        lambda left, right: left + right, accumulated, weighted
+                    )
+                    update_tokens += tokens
+                    tokens_total += tokens
+                    loss_total += float(mlx_to_numpy(loss, self.mx).item()) * tokens
+                grad = tree_map(
+                    lambda value, update_tokens=update_tokens: value / update_tokens, accumulated
                 )
-                update_tokens += tokens
-                tokens_total += tokens
-                loss_total += float(mlx_to_numpy(loss, self.mx).item()) * tokens
-            grad = tree_map(
-                lambda value, update_tokens=update_tokens: value / update_tokens, accumulated
-            )
-            clip = self.plan["recipe"]["max_grad_norm"]
-            if clip is not None:
-                grad, _ = self.optim.clip_grad_norm(grad, clip)
-            self.optimizer.update(self.model, grad)
-            self.mx.eval(self.model.parameters(), self.optimizer.state)
-            self.updates += 1
-            print(f"{self.spec['id']}: step {step + 1}/{steps} "
-                  f"loss={loss_total / tokens_total:.4f} tokens={tokens_total} "
-                  f"{time.perf_counter() - started:.1f}s", flush=True)
+                clip = self.plan["recipe"]["max_grad_norm"]
+                if clip is not None:
+                    grad, _ = self.optim.clip_grad_norm(grad, clip)
+                self.optimizer.update(self.model, grad)
+                self.mx.eval(self.model.parameters(), self.optimizer.state)
+                self.updates += 1
+                bar.set_postfix(loss=f"{loss_total / tokens_total:.4f}", tokens=tokens_total,
+                                refresh=False)
+                bar.update(1)
+            bar.colour = "green"
+        finally:
+            bar.close()
         after = self.snapshot()
         if not all(np.isfinite(value).all() for value in after.values()):
             raise RuntimeError("nonfinite adapter after local optimizer update")
