@@ -2,13 +2,13 @@
 title: "Training optimization strategy for federated QLoRA"
 type: research
 status: proposed
-updated: 2026-11-27
+updated: 2026-11-28
 sources: ["S04", "S05", "S06", "S07", "S08", "S163", "S164", "S165", "S184", "S185", "S186"]
 ---
 
 # Training optimization strategy for federated QLoRA
 
-**Status:** proposed. The bottleneck numbers come from the [2026-11-24 three-Mac run](../experiments/2026-11-24-three-mac-gpu-federation.md) and the [2026-11-27 offline measurements](../../evidence/training-optimization-2026-11-27/README.md). Packed 512-token steps, a compiled GPU step, int8 wire with error feedback, per-Mac compute dtypes, K = 8, and checkpoint pruning are implemented in `macreduce federation` and covered by CPU tests. They have not been run on the three Macs. Perplexity under these settings is unknown.
+**Status:** proposed. The bottleneck numbers come from the [2026-11-24 three-Mac run](../experiments/2026-11-24-three-mac-gpu-federation.md) and the [2026-11-27 offline measurements](../../evidence/training-optimization-2026-11-27/README.md). Packed 512-token steps, a compiled GPU step, int8 wire with error feedback, per-Mac compute dtypes, K = 8, and checkpoint pruning are implemented in `macreduce federation` and covered by CPU tests. **Measured 2026-11-28:** they ran on the three Macs for three rounds ([report](../experiments/2026-11-28-three-mac-int8-federation.md)): rounds took 40–53 s, set by the M1 (23–37 s compute); M4 compute 5–8 s; int8 update 5.83 MB; direct Tailscale path. Perplexity under these settings is still unknown; the 100-round run with evaluation is next. Unequal local steps: [proposed research note](heterogeneous-local-steps.md).
 
 Compute, aggregation, and the wire are three different precisions. They do not have to match across machines.
 

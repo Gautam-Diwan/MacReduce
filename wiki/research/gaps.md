@@ -2,7 +2,7 @@
 title: "Unknowns contradictions and next literature searches"
 type: research-ledger
 status: active
-updated: 2026-11-27
+updated: 2026-11-28
 sources: ["S02", "S03", "S06", "S07", "S08", "S09", "S10", "S12", "S25", "S27", "S28", "S29", "S30", "S31", "S33", "S36"]
 ---
 
@@ -23,7 +23,7 @@ This ledger distinguishes missing implementation, missing evidence, and incomple
 | P0 | **Does the serving drafter execute on the ANE of this M4?** A decoder block's linear and matmul ops are planned on the Neural Engine. The saved run had two bandwidth samples at 14 GB/s, and the three-sample gate left that 0.000170 s time out of the ranking ([decoder](../../evidence/ane-decoder/README.md)). A 28-layer Qwen3-0.6B-shaped forward compiled once at 0.0207 s with 1,213 Neural Engine ops; the package was not saved because the disk is full ([infer](../../evidence/infer-qwen3/README.md)) | The pinned Qwen3 weights are still not the Core ML weights. mactop remains system-wide | Free enough disk to save the 28-layer package, then compare a converted draft's tokens with MLX |
 | P0 | **Stock speculative decoding** matches greedy tokens for Qwen2.5 at the depths in the old sweep, and for Qwen3 at depths 1, 2, and 4. Qwen3 depth 8 mismatches the short prompt at token 26 ([Qwen3 check](../../evidence/serve-equivalence-qwen3/README.md)). [S33](../sources/S33.md) lists other divergences | A speed number at a diverging depth is invalid | Keep the token diff on every depth. Do not score Qwen3 depth 8 until the short-prompt mismatch is gone |
 | P0 | **Literature on adaptive speculation depth and KV reuse policies not searched** | The primary candidate could duplicate a published rule | Searches listed in [related work](related-work.md); read nearest two papers in full; log results |
-| P1 | **Second Mac, RAM, and link are unknown** | D3's remote arm still needs a measured link. Training peers now exist; Tailscale path (direct vs relay) was not captured on 2026-11-24 | Record `tailscale ping` / `netcheck`; do not assume Thunderbolt 5 RDMA ([S28](../sources/S28.md) lists JACCL provider bugs) |
+| P1 | **Second Mac, RAM, and link are unknown** | D3's remote arm still needs a measured link. Training peers now exist. 2026-11-28: both peers on a direct Tailscale path at every round ([report](../experiments/2026-11-28-three-mac-int8-federation.md)); one night, not a link study | Record `tailscale ping` / `netcheck`; do not assume Thunderbolt 5 RDMA ([S28](../sources/S28.md) lists JACCL provider bugs) |
 | P1 | **Disaggregation crossovers disagree:** [S30](../sources/S30.md) favors the split up to 8K ctx; [S31](../sources/S31.md) favors it only from about 32K on code | A single crossover number is workload- and hardware-specific | Treat crossover as the output of the D3 rule, parameterized by prefix length, bytes, link rate, local prefill rate |
 | P1 | **Hidden runtime state changes costs:** KV dtype mismatch slow path ([S30](../sources/S30.md)); rotating-cache path divergence ([S33](../sources/S33.md)); Core ML compile cache 0.7–1.4 GB per bucket and minutes of cold compile ([S29](../sources/S29.md)) | A cost model that ignores state will be wrong | Log dtype, cache type, compile state, and warm or cold in every run manifest |
 | P1 | **Energy telemetry:** `powermetrics` is package-level and needs privileges; no per-process attribution | Joules can only be a labeled estimate | Report as estimate with method, or omit; never zero |

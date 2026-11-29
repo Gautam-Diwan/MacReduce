@@ -2,11 +2,13 @@
 title: "Scale transport and preserve recovery semantics"
 type: implementation
 status: active
-updated: 2026-11-25
+updated: 2026-11-28
 sources: ["S05"]
 ---
 
 # Scale transport and preserve recovery semantics
+
+**Measured 2026-11-28:** int8 g64 deltas with error feedback serialize to 5,827,584 bytes per client update (fp32: 20,235,264), and Tailscale peer counters moved about 6.4 MB each way per peer per round on a direct path ([report](../experiments/2026-11-28-three-mac-int8-federation.md)).
 
 **Remote adapter path 2026-11-12 / 2026-11-24:** [the Tailscale/Flower runbook](tailscale-federation.md) describes the remote QLoRA path. It reuses Flower RPC rather than adding a second HTTP service, limits whole messages/tensors to 64 MiB, serializes fp32 deltas, authenticates run/version/client envelopes and stops on any incomplete cohort. Durable client generations preserve optimizer/sampler state and exact outgoing deltas. A physical three-Mac GPU pilot committed three such rounds ([evidence](../../evidence/tailscale-federation-2026-11-24/README.md)); payload size was `serialized_tensor_bytes = 20235264` per update. gRPC/WireGuard overhead is unknown, not zero. The chunked protocol below remains the retained local-SGD transport, not the new Flower format.
 

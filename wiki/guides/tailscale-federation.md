@@ -2,7 +2,7 @@
 title: "Run three-Mac federation over Tailscale with Flower"
 type: implementation
 status: active
-updated: 2026-11-27
+updated: 2026-11-28
 sources: ["S166", "S175", "S181", "S182", "S183"]
 ---
 
@@ -10,7 +10,7 @@ sources: ["S166", "S175", "S181", "S182", "S183"]
 
 The M4 Air 24 GB runs a CPU NumPy coordinator **and a separate local training process**. The M4 Pro 16 GB and M1 Air run one training process each. No AWS instance or fourth machine is used. Tailscale provides the encrypted network; Flower 1.43.0 provides gRPC dispatch/array transport. MacReduce supplies the trainer, signed logical identities, fixed-cohort reduction and persistent recovery state. Config `coordinator: m4-air` records this host; it is a machine label, not a Tailscale hostname.
 
-**Scope:** this is an explicit fixed-round remote path, not the finalized proposal experiment. The [hardware batch/accumulation, data allocation, and synchronization calibration is still a TODO](../project/roadmap.md). `configs/federation.yaml` now runs three rounds of 8 packed local steps with int8 deltas, error feedback, bfloat16 compute on the M4s, and float16 compute on the M1. A [physical GPU pilot on 2026-11-24](../experiments/2026-11-24-three-mac-gpu-federation.md) completed three fp32 rounds of two local steps. The packed int8 config has not been run on the three Macs. It does not claim three epochs, validation perplexity, or a speedup.
+**Scope:** this is an explicit fixed-round remote path, not the finalized proposal experiment. The [hardware batch/accumulation, data allocation, and synchronization calibration is still a TODO](../project/roadmap.md). `configs/federation.yaml` runs 100 rounds of 8 packed local steps (about three epochs) with int8 deltas, error feedback, the reference warmup + cosine schedule, bfloat16 compute on the M4s, and float16 compute on the M1 (LoRA and AdamW float32 everywhere). The [2026-11-28 three-round test](../experiments/2026-11-28-three-mac-int8-federation.md) passed on all three Macs. The 100-round run has not been done; it claims no perplexity or speedup yet.
 
 ## Backend and cohort support
 
@@ -128,7 +128,7 @@ uv run macreduce federation coordinator --mode gpu --host tailscale \
   --output runs/federation-gpu/coordinator --resume
 ```
 
-Only serialized tensor byte counts are currently recorded in commit receipts. Full gRPC/WireGuard packet overhead, retransmissions, energy and physical-network throughput are unknown, not zero. This pilot does not yet run centralized validation/test or reproduce the full proposal's data-progress schedule. All files under `runs/` are git-ignored.
+The coordinator writes `rounds.jsonl` (per-client compute, encode, bytes, peak memory, dtype, Tailscale path) and `tailscale.jsonl`. A separate evaluator process on the coordinator writes `evaluations.jsonl`: a fixed seeded subset of validation batches every `evaluation.every_rounds`, then full validation and test after the last round (about 20 minutes on the M4 Air; the coordinator waits for it, workers may exit). Evaluation uses the single-Mac convention (mlx-lm `evaluate`, batch 8, WikiText lines), so the final test perplexity is comparable to the single-Mac curve. A crashed evaluator stops the coordinator with committed state intact; it is never skipped. gRPC/WireGuard overhead, retransmissions and energy are unknown, not zero. All files under `runs/` are git-ignored.
 
 ## Why Flower, and what remains project-owned
 
@@ -136,4 +136,4 @@ The independent library review found official Flower MLX examples and a working 
 
 This route uses two pinned compatibility internals (client session and gRPC lifecycle). Upstream's public wrapper is deprecated and starts telemetry threads even with sending disabled; its macOS platform subprocesses caused an observed threaded-gRPC startup failure during validation. The adapter bypasses that wrapper rather than monkey-patching upstream code. Version checks and integration tests guard the boundary. Migration to a supported resident-worker deployment architecture remains a maintenance TODO; do not upgrade Flower independently on one Mac.
 
-See the [2026-11-24 physical GPU pilot](../../evidence/tailscale-federation-2026-11-24/README.md), the [2026-11-12 one-Mac loopback/preflight record](../../evidence/tailscale-federation-2026-11-12/README.md), [current state](../project/state.md), [transport guide](transport.md) and [deferred study design](../research/three-mac-wireless-federation.md).
+See the [2026-11-28 packed int8 run](../../evidence/tailscale-federation-2026-11-28-int8/README.md), the [2026-11-24 physical GPU pilot](../../evidence/tailscale-federation-2026-11-24/README.md), the [2026-11-12 one-Mac loopback/preflight record](../../evidence/tailscale-federation-2026-11-12/README.md), [current state](../project/state.md), [transport guide](transport.md) and [deferred study design](../research/three-mac-wireless-federation.md).

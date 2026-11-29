@@ -449,3 +449,30 @@ Added [curated M1 records](../evidence/tailscale-federation-2026-11-28-m1-int8/R
 Validation: `python tools/wiki.py lint` passed (189 pages, 154 sources, no errors or warnings). JSON/JSONL parsing, byte equality for the four verbatim metadata copies, and targeted credential/address/personal-path checks passed. Structural and redaction checks do not establish training correctness.
 
 Collection correction before commit: the user supplied a later-session terminal excerpt in the workspace, replacing the earlier failure excerpts. Retained and anonymized that supplied output instead; it covers rounds 2–3 and clean shutdown, with final-round metrics matching worker.json. Startup and round-1 terminal output remain unavailable. Updated the evidence report accordingly.
+
+## 2026-11-29T05:24:53.954991+00:00 — Intake S187
+
+Added [S187](sources/S187.md) as unread; source synthesis is pending.
+
+## 2026-11-29T05:24:53.999641+00:00 — Intake S188
+
+Added [S188](sources/S188.md) as unread; source synthesis is pending.
+
+## 2026-11-29T05:24:54.042163+00:00 — Intake S189
+
+Added [S189](sources/S189.md) as unread; source synthesis is pending.
+
+## 2026-11-29T05:24:54.083508+00:00 — Intake S190
+
+Added [S190](sources/S190.md) as unread; source synthesis is pending.
+
+## 2026-11-29T06:00:00+00:00 — Three-Mac packed int8 run, fixes, evaluation, schedule, unequal-K research
+
+Inspected scope: coordinator and M4 worker artifacts of run `9c70a741` in gitignored `runs/federation-gpu-int8/`, the user-committed M1 record, the Pro terminal, and code commits `e87b520` through `87237d3`.
+
+- **Observability (code, before the run):** `e87b520` per-client compute, encode, bytes and peak memory in receipts and `rounds.jsonl`; `4aca6f4` progress lines and ETA; `d23610a` tqdm bars and `tailscale status --json` path snapshots (direct, derp, peer-relay, idle; no addresses).
+- **Failures and correction:** two attempts failed in round 1 with an M1 `nonfinite local update`. `129644c` disabled the compiled step on the M1; that diagnosis was wrong (the eager path also produced NaN at step 2). Root cause, reproduced on the Air: float16 LoRA weights and AdamW state, where eps 1e-8 is zero. `87237d3` keeps trainables and optimizer state float32, casts only the frozen base, runs a two-update preflight, and reverts the M1 override.
+- **Measured run:** 3/3 rounds, 0 failures, waits 61.6/52.0/39.5 s, M1 compute 23–37 s, M4 5–8 s, 5,827,584-byte int8 updates, direct path every round. Evidence: [evidence/tailscale-federation-2026-11-28-int8](../evidence/tailscale-federation-2026-11-28-int8/README.md) (new; the M1 record from `f16f5b5` is unchanged). Report: [2026-11-28 experiment](experiments/2026-11-28-three-mac-int8-federation.md).
+- **Measured, eval cost:** untrained base, full WikiText-2 validation (2,461 lines, batch 8) on the M4 Air: loss 4.1908, perplexity 66.07, 556 s. Full test was not timed (interrupted).
+- **Implemented after the run:** coordinator-side evaluator process (`federation/evaluate.py`): fixed seeded validation subset every 10 rounds, full validation + test after round 100, `evaluations.jsonl`; crash stops the coordinator. Config: 100 rounds × 8 steps (each client has 266–273 packed rows, so about three epochs), recipe-default 300-step warmup + cosine to 1e-6, M1 gradient checkpointing off. Real-MLX smoke test of the evaluator on the 3-round adapter passed (3 batches). The 100-round run is not done.
+- **Ingested:** [S187](sources/S187.md) FedProx, [S188](sources/S188.md) SCAFFOLD, [S189](sources/S189.md) async Local-SGD, [S190](sources/S190.md) HALoS. Synthesis: [heterogeneous local steps](research/heterogeneous-local-steps.md), proposed, not enabled. Updated state, roadmap, gaps, strategy, three-Mac study, heterogeneity, Tailscale and transport guides, index, README.

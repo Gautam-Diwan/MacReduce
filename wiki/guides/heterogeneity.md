@@ -2,7 +2,7 @@
 title: "Schedule unequal Macs without hiding objective changes"
 type: implementation
 status: proposed
-updated: 2026-11-25
+updated: 2026-11-28
 sources: ["S06", "S07", "S08"]
 ---
 
@@ -21,6 +21,8 @@ Implement a `WorkerProfile` with measured warmed step-time quantiles, available 
 Calibrate several safe batch sizes before training, with repeated measurements. Use p95 completion time when predicting a barrier. Reject configurations causing swap or persistent memory pressure. Add hysteresis and a cooldown so calibration itself does not dominate training.
 
 ## Stage two allows different local horizons
+
+**Update 2026-11-28:** the measured M1 is 3–7× slower per step than the M4s. The [heterogeneous local steps note](../research/heterogeneous-local-steps.md) reads FedNova, FedProx, SCAFFOLD, async Local-SGD and HALoS and proposes K = 24/16/8 with speed-proportional shards after the uniform control. Not enabled.
 
 Unequal K can bias naive aggregation. [FedNova](../sources/S06.md) addresses objective inconsistency; [HEW-Local SGD](../sources/S08.md) is further relevant theory. Read full papers and their assumptions before claiming a correction for Transformer training.
 

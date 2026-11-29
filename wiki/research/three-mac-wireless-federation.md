@@ -2,7 +2,7 @@
 title: "Three-Mac wireless federated QLoRA: recipe and networking; AWS background"
 type: research
 status: proposed
-updated: 2026-11-27
+updated: 2026-11-28
 sources: ["S162", "S163", "S164", "S165", "S166", "S167", "S168", "S169", "S170", "S171", "S172", "S173", "S174", "S175", "S176", "S177", "S178", "S179", "S180"]
 ---
 
@@ -23,6 +23,8 @@ sources: ["S162", "S163", "S164", "S165", "S166", "S167", "S168", "S169", "S170"
 **Inspected locally:** the [proposal](../../docs/proposal.md), [current config](../../configs/qlora_m4.yaml), [saved successful M4 curve](../../evidence/qwen3-0.6b-curve/2026-10-29T00-07-18/result.json), `federated.py`, `lora_client.py`, `artifacts.py`, and the heterogeneity, Wi-Fi, transport and optimizer guides. Read the M4 16 GB report from remote-tracking branch `origin/edmund/m4-16gb-baseline` at `a80a4ac`; its measurements are collaborator-reported here, not rerun. Inspected 19 newly saved primary sources with scope in [S162–S180](../sources/S162.md). Numerical examples in the recipe sections below are calculated planning scenarios, not measurements. No novelty claim is made.
 
 **Measured 2026-11-24:** GPU Flower/Tailscale pilot, three rounds × two local steps, 0 failures. Not a calibrated K, not three epochs, not ANE. [Report](../experiments/2026-11-24-three-mac-gpu-federation.md).
+
+**Measured 2026-11-28:** packed int8 GPU run, three rounds × 8 steps, 0 failures. Per step: M4 Pro 0.63–0.68 s, M4 Air 0.76–0.95 s, M1 2.9–4.6 s with checkpointing. The M1 is 3–7× slower than the M4s. [Report](../experiments/2026-11-28-three-mac-int8-federation.md); unequal-K analysis in [heterogeneous local steps](heterogeneous-local-steps.md).
 
 ## 1. What needs to be comparable
 

@@ -2,13 +2,13 @@
 title: "MacReduce knowledge index"
 type: index
 status: active
-updated: 2026-11-27
+updated: 2026-11-28
 sources: []
 ---
 
 # MacReduce knowledge index
 
-MacReduce is a course project on Apple Silicon. As of [decision 0003](decisions/0003-build-target.md) the build target is a per-request phase-placement scheduler for LLM serving (drafter engine, speculation depth, prefix-KV source) plus the benchmark that tests it against the strongest static configuration. The earlier Wi-Fi local-SGD trainer is retained as a measured prototype, not the research claim. The earlier measured inventory is one M4 (macOS 26.5, MLX 0.32.4). On 2026-11-12 the team reported an M4 Air 24 GB, M4 Pro 16 GB, and M1 Air 8 GB. A [2026-11-24 GPU connectivity pilot](experiments/2026-11-24-three-mac-gpu-federation.md) completed three Flower/Tailscale rounds on those machines; it is not the three-epoch study. The calibrated recipe remains [proposed](research/three-mac-wireless-federation.md). A one-M4 Qwen2.5 depth sweep, warm prefix reload, and CPU draft trial are recorded in [state](project/state.md). The joint speed hypothesis was not met. The serving pin is now Qwen3, with a token check rather than a new sweep. A Qwen3 depth sweep is recorded beside the Qwen2.5 study. A convolution under `CPU_AND_NE` produced several consecutive mactop samples of Neural Engine power and bandwidth, while `CPU_ONLY` stayed at zero. A later decoder run placed attention on the Neural Engine for two mactop samples; the three-sample gate left that time out of the ranking. A 28-layer forward at the Qwen3-0.6B widths ran once on the Neural Engine, and saving the package failed because the disk is full. In that earlier measurement, the pinned Qwen3 weights were not converted and no second Mac participated. Decision 0003 now allows a private-API ANE stack when it addresses an open gap, and the training baseline is QLoRA of Qwen3-0.6B on WikiText-2. The 10-805 proposal, lead Gautam Diwan (gdiwan), is heterogeneous federated learning under the name MacReduce. A client is a GPU, a combined GPU and Neural Engine, or those devices as two clients, and every Mac repeats that choice. The payload is a LoRA adapter delta. The curve is three epochs on the first 4,096 WikiText-2 training lines. The Flower remote-worker path is in the [Tailscale runbook](guides/tailscale-federation.md). A physical three-Mac GPU pilot is recorded; combined/split modes and the three-epoch curve are still open. Serving stays as future scope.
+MacReduce is a course project on Apple Silicon. As of [decision 0003](decisions/0003-build-target.md) the build target is a per-request phase-placement scheduler for LLM serving (drafter engine, speculation depth, prefix-KV source) plus the benchmark that tests it against the strongest static configuration. The earlier Wi-Fi local-SGD trainer is retained as a measured prototype, not the research claim. The earlier measured inventory is one M4 (macOS 26.5, MLX 0.32.4). On 2026-11-12 the team reported an M4 Air 24 GB, M4 Pro 16 GB, and M1 Air 8 GB. A [2026-11-24 GPU connectivity pilot](experiments/2026-11-24-three-mac-gpu-federation.md) completed three Flower/Tailscale rounds on those machines; it is not the three-epoch study. A [2026-11-28 packed int8 test](experiments/2026-11-28-three-mac-int8-federation.md) ran three rounds of eight local steps with per-client timing; the 100-round run with held-out evaluation is configured next. The calibrated recipe remains [proposed](research/three-mac-wireless-federation.md). A one-M4 Qwen2.5 depth sweep, warm prefix reload, and CPU draft trial are recorded in [state](project/state.md). The joint speed hypothesis was not met. The serving pin is now Qwen3, with a token check rather than a new sweep. A Qwen3 depth sweep is recorded beside the Qwen2.5 study. A convolution under `CPU_AND_NE` produced several consecutive mactop samples of Neural Engine power and bandwidth, while `CPU_ONLY` stayed at zero. A later decoder run placed attention on the Neural Engine for two mactop samples; the three-sample gate left that time out of the ranking. A 28-layer forward at the Qwen3-0.6B widths ran once on the Neural Engine, and saving the package failed because the disk is full. In that earlier measurement, the pinned Qwen3 weights were not converted and no second Mac participated. Decision 0003 now allows a private-API ANE stack when it addresses an open gap, and the training baseline is QLoRA of Qwen3-0.6B on WikiText-2. The 10-805 proposal, lead Gautam Diwan (gdiwan), is heterogeneous federated learning under the name MacReduce. A client is a GPU, a combined GPU and Neural Engine, or those devices as two clients, and every Mac repeats that choice. The payload is a LoRA adapter delta. The curve is three epochs on the first 4,096 WikiText-2 training lines. The Flower remote-worker path is in the [Tailscale runbook](guides/tailscale-federation.md). A physical three-Mac GPU pilot is recorded; combined/split modes and the three-epoch curve are still open. Serving stays as future scope.
 
 **Start with [decision 0003](decisions/0003-build-target.md), then [current state](project/state.md), [the dated roadmap](project/roadmap.md), and [research candidates](research/novelty.md).** For the proposal, read [the active project proposal](../docs/proposal.md). For runnable commands, use [the project README](../README.md).
 
@@ -24,6 +24,7 @@ This wiki contains maintained synthesis, not a claim that every linked source ha
 - [MacReduce wiki change log](log.md)
 - [M4 Pro 16 GB GPU and GPU+ANE baseline report](../evidence/M4_16GB/README.md)
 - [One-Mac feasibility probe, 2026-10-28](experiments/2026-10-28-one-mac-feasibility.md)
+- [Three-Mac packed int8 GPU federation systems test, 2026-11-28](experiments/2026-11-28-three-mac-int8-federation.md)
 - [Three-Mac GPU Flower/Tailscale connectivity pilot, 2026-11-24](experiments/2026-11-24-three-mac-gpu-federation.md)
 
 - [M1 Air int8 worker records, 2026-11-28](../evidence/tailscale-federation-2026-11-28-m1-int8/README.md) — worker receipts and earlier failure excerpts; coordinator commits unverified.
@@ -48,6 +49,7 @@ This wiki contains maintained synthesis, not a claim that every linked source ha
 
 - [Three-Mac wireless federation: comparable recipe and networking (AWS background)](research/three-mac-wireless-federation.md)
 - [Training optimization strategy for federated QLoRA](research/training-optimization-strategy.md)
+- [Heterogeneous local steps for the three-Mac run (proposed)](research/heterogeneous-local-steps.md)
 
 - [Related work and limits on novelty](research/related-work.md)
 - [Research contribution candidates and falsification plans](research/novelty.md)
@@ -252,3 +254,15 @@ This wiki contains maintained synthesis, not a claim that every linked source ha
 - [S185 — Streaming DiLoCo v1 full text](sources/S185.md)
 
 - [S186 — FFA-LoRA v1 full text](sources/S186.md)
+- [S187 — FedProx v5 full text](sources/S187.md)
+- [S188 — SCAFFOLD v4 full text](sources/S188.md)
+- [S189 — Asynchronous Local-SGD for language modeling v2 full text](sources/S189.md)
+- [S190 — HALoS v1 full text](sources/S190.md)
+
+- [S187 — FedProx v5 full text](sources/S187.md)
+
+- [S188 — SCAFFOLD v4 full text](sources/S188.md)
+
+- [S189 — Asynchronous Local-SGD for language modeling v2 full text](sources/S189.md)
+
+- [S190 — HALoS v1 full text](sources/S190.md)

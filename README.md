@@ -23,7 +23,7 @@ On 2026-10-24 the same M4 passed the Metal smoke check, optional MLX parity test
 
 On 2026-11-12 the default test suite passed 106 tests with eight optional skips. Three targeted hardware recovery tests passed on the local M4 Air 24 GB. The pinned Qwen3 model passed GPU and combined GPU+ANE forward/backward preflights there. Loopback transport tests covered three and six simulated clients. See the [one-Mac federation validation record](evidence/tailscale-federation-2026-11-12/README.md).
 
-On 2026-11-24 the three reported Macs completed a GPU Flower/Tailscale connectivity pilot: three rounds, two local AdamW steps, pinned Qwen3-0.6B-4bit LoRA, zero failed clients. That is not a three-epoch curve, validation perplexity, or energy result. Combined GPU+ANE and split were not run. See the [physical three-Mac record](evidence/tailscale-federation-2026-11-24/README.md).
+On 2026-11-24 the three reported Macs completed a GPU Flower/Tailscale connectivity pilot: three rounds, two local AdamW steps, pinned Qwen3-0.6B-4bit LoRA, zero failed clients. That is not a three-epoch curve, validation perplexity, or energy result. Combined GPU+ANE and split were not run. See the [physical three-Mac record](evidence/tailscale-federation-2026-11-24/README.md). On 2026-11-28 the packed int8 config ran three rounds of eight local steps on all three Macs with 0 failures, 5.83 MB updates and a direct Tailscale path; the M1 sets the round time ([record](evidence/tailscale-federation-2026-11-28-int8/README.md)). No federated perplexity exists yet.
 
 See [evidence](evidence/README.md) for measured results and [the profiling guide](docs/profiling.md) for measurement methods and limitations.
 
@@ -130,7 +130,7 @@ uv run macreduce federation prepare
 
 `prepare` downloads the pinned WikiText-2 data. Each Mac downloads and caches the pinned Qwen3-0.6B 4-bit base model on its first hardware check. Training exchanges adapter updates. It does not move the corpus or base model between Macs each round.
 
-The [default config](configs/federation.yaml) runs three rounds with two local optimizer updates per round. It uses microbatch 1 and accumulation 1 on every machine, with gradient checkpointing on the M1. These are connectivity test settings. Per-machine batches, data allocation, objective weights, and sync frequency remain [pinned TODOs](wiki/project/roadmap.md) for the study.
+The [default config](configs/federation.yaml) runs 100 rounds of 8 packed local steps per client (about three epochs) with int8 deltas, the reference warmup + cosine schedule, and microbatch 1 without gradient checkpointing on every machine. The coordinator scores a validation subset every 10 rounds and full validation + test at the end in a separate process. Per-machine batches, data allocation, objective weights, and sync frequency remain [pinned TODOs](wiki/project/roadmap.md) for the study.
 
 ### 3. Put the shared token in `.env` on every Mac
 

@@ -1852,5 +1852,53 @@
     "status": "retrieved",
     "sha256": "73d90fb688876ea8e80a68fe3464b7c75fe892ad83da8e2d97cb579451fbbb6f",
     "bytes": 334273
+  },
+  {
+    "id": "S187",
+    "title": "FedProx v5 full text",
+    "url": "https://arxiv.org/pdf/1812.06127v5",
+    "scope": "unread; intake only",
+    "retrieved_at": "2026-11-29T05:24:53.954991+00:00",
+    "mutable_url": true,
+    "path": "raw/sources/S187.pdf",
+    "status": "retrieved",
+    "sha256": "c632b05c41d8f8c3f9126d230e7195e5470e2a555a823df1adba7d9e839ea9f2",
+    "bytes": 3203016
+  },
+  {
+    "id": "S188",
+    "title": "SCAFFOLD v4 full text",
+    "url": "https://arxiv.org/pdf/1910.06378v4",
+    "scope": "unread; intake only",
+    "retrieved_at": "2026-11-29T05:24:53.999641+00:00",
+    "mutable_url": true,
+    "path": "raw/sources/S188.pdf",
+    "status": "retrieved",
+    "sha256": "efe06c86acc7a06116e372a7ab6386c300f4d0dc9c7ba2dd5c82e95111a1d694",
+    "bytes": 4381988
+  },
+  {
+    "id": "S189",
+    "title": "Asynchronous Local-SGD for language modeling v2 full text",
+    "url": "https://arxiv.org/pdf/2401.09135v2",
+    "scope": "unread; intake only",
+    "retrieved_at": "2026-11-29T05:24:54.042163+00:00",
+    "mutable_url": true,
+    "path": "raw/sources/S189.pdf",
+    "status": "retrieved",
+    "sha256": "6a6e344a7df4d237d0bfe9b039f526a1bb575acf1ceead4c71cba85aa5146828",
+    "bytes": 1918277
+  },
+  {
+    "id": "S190",
+    "title": "HALoS v1 full text",
+    "url": "https://arxiv.org/pdf/2506.04531v1",
+    "scope": "unread; intake only",
+    "retrieved_at": "2026-11-29T05:24:54.083508+00:00",
+    "mutable_url": true,
+    "path": "raw/sources/S190.pdf",
+    "status": "retrieved",
+    "sha256": "9ceeeaa0f08ec2e1c4ab7aca764905fd2082c58513c77d3eaa9121e300015659",
+    "bytes": 897371
   }
 ]
