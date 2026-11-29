@@ -283,6 +283,11 @@ class SystemSampler:
                 self._process.kill()
         if self._thread is not None:
             self._thread.join(timeout=5)
+        if self.status == "running":
+            # mactop emits nothing while another mactop holds the sampler on the same Mac
+            self.status = "stopped" if self.samples else "no samples (another mactop running?)"
+        if self.tracker is not None:
+            self.tracker.tags({"telemetry.mactop": self.status})
         summary = {"status": self.status, "samples": self.samples,
                    "energy_total_j": self.joules(),
                    "seconds": time.time() - self._started, "scope": "system-wide (mactop)"}

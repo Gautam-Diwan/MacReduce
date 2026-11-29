@@ -35,7 +35,7 @@ def add_parser(sub):
             command.add_argument("--execute", action="store_true", help="real model forward/backward preflight")
         if action in {"coordinator", "worker"}:
             command.add_argument("--tracking-uri", default=os.environ.get("MACREDUCE_TRACKING_URI"),
-                                 help="MLflow server, e.g. http://m4-air:5000 (env MACREDUCE_TRACKING_URI)")
+                                 help="MLflow server, e.g. http://m4-air:5050 (env MACREDUCE_TRACKING_URI)")
         if action == "coordinator":
             command.add_argument("--host", default="tailscale", help="tailscale, Tailscale IPv4, or loopback")
             command.add_argument("--port", type=int, default=8765)
@@ -48,7 +48,7 @@ def add_parser(sub):
             command.add_argument("--reconnect-seconds", type=int, default=60)
     server = actions.add_parser("tracking-server", help="MLflow server for all three Macs")
     server.add_argument("--host", default="tailscale", help="tailscale, Tailscale IPv4, or loopback")
-    server.add_argument("--port", type=int, default=5000)
+    server.add_argument("--port", type=int, default=5050, help="5000 is taken by the macOS AirPlay Receiver")
     server.add_argument("--store", default="runs/mlflow", help="sqlite metadata + artifact directory")
 
 

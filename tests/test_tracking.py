@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from macreduce.federation.plan import load_plan
-from macreduce.federation.tracking import Tracker, mactop_row
+from macreduce.federation.tracking import SystemSampler, Tracker, mactop_row
 
 SAMPLE = {
     "timestamp": "2026-11-29T16:15:59-05:00",
@@ -32,6 +32,13 @@ def test_mactop_lines_parse_and_missing_fields_stay_absent():
     assert first["sys/on_ac_power"] == 1
     assert later["sys/power_total_w"] is None
     assert later["sys/on_ac_power"] is None
+
+
+def test_sampler_that_never_got_a_sample_says_so(tmp_path, monkeypatch):
+    monkeypatch.setattr("shutil.which", lambda name: "/usr/bin/true")
+    summary = SystemSampler(tmp_path).start().stop()
+    assert summary["status"].startswith("no samples")
+    assert summary["energy_total_j"] is None
 
 
 def test_tailscale_metrics_are_deltas_between_snapshots():

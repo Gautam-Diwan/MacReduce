@@ -83,10 +83,12 @@ All three Macs send metrics to one MLflow server on the M4 Air, bound to its Tai
 
 ```sh
 # M4 Air, third terminal; leave it running across runs
-uv run macreduce federation tracking-server --host tailscale --port 5000
+uv run macreduce federation tracking-server --host tailscale --port 5050
 ```
 
-Open `http://AIR_TAILSCALE_IP_OR_NAME:5000` in a browser on any tailnet Mac. Every coordinator and worker command below takes `--tracking-uri http://AIR_TAILSCALE_IP_OR_NAME:5000`, or set `MACREDUCE_TRACKING_URI` in `.env`. Without it, nothing is sent to MLflow and the local JSONL records are unchanged. With it, an unreachable server at start is an error; later send failures are printed and counted, and the local JSONL stays complete.
+Open `http://AIR_TAILSCALE_IP_OR_NAME:5050` in a browser on any tailnet Mac. Every coordinator and worker command below takes `--tracking-uri http://AIR_TAILSCALE_IP_OR_NAME:5050`, or set `MACREDUCE_TRACKING_URI` in `.env`. Without it, nothing is sent to MLflow and the local JSONL records are unchanged. With it, an unreachable server at start is an error; later send failures are printed and counted, and the local JSONL stays complete.
+
+Port 5050, not MLflow's usual 5000: on macOS, port 5000 belongs to the AirPlay Receiver (Control Center), which answers `403 Forbidden` with `Server: AirTunes` (measured 2026-11-29). Each worker starts one mactop. Close any interactive `mactop` window on that Mac during a run; concurrent mactop instances on one Mac produced no samples (measured), and `system-summary.json` then reports `no samples`.
 
 ## Choose the data size
 
@@ -107,7 +109,7 @@ Start the M4 Air's coordinator first and wait for its **Flower coordinator liste
 ```sh
 # M4 Air, coordinator terminal (.env contains MACREDUCE_TOKEN)
 uv run macreduce federation coordinator --mode gpu --host tailscale --data-size 4096 \
-  --tracking-uri http://AIR_TAILSCALE_IP_OR_NAME:5000 --output runs/federation-gpu/coordinator
+  --tracking-uri http://AIR_TAILSCALE_IP_OR_NAME:5050 --output runs/federation-gpu/coordinator
 ```
 
 In the following commands replace `AIR_TAILSCALE_IP_OR_NAME` with the M4 Air's real overlay address or MagicDNS name. The same address works for its own local worker.
@@ -116,17 +118,17 @@ In the following commands replace `AIR_TAILSCALE_IP_OR_NAME` with the M4 Air's r
 # M4 Air, second terminal
 uv run macreduce federation worker --mode gpu --data-size 4096 \
   --server AIR_TAILSCALE_IP_OR_NAME:8765 --client m4-air-gpu \
-  --tracking-uri http://AIR_TAILSCALE_IP_OR_NAME:5000 --output runs/federation-gpu/m4-air-gpu
+  --tracking-uri http://AIR_TAILSCALE_IP_OR_NAME:5050 --output runs/federation-gpu/m4-air-gpu
 
 # M4 Pro
 uv run macreduce federation worker --mode gpu --data-size 4096 \
   --server AIR_TAILSCALE_IP_OR_NAME:8765 --client m4-pro-gpu \
-  --tracking-uri http://AIR_TAILSCALE_IP_OR_NAME:5000 --output runs/federation-gpu/m4-pro-gpu
+  --tracking-uri http://AIR_TAILSCALE_IP_OR_NAME:5050 --output runs/federation-gpu/m4-pro-gpu
 
 # M1 Air
 uv run macreduce federation worker --mode gpu --data-size 4096 \
   --server AIR_TAILSCALE_IP_OR_NAME:8765 --client m1-air-gpu \
-  --tracking-uri http://AIR_TAILSCALE_IP_OR_NAME:5000 --output runs/federation-gpu/m1-air-gpu
+  --tracking-uri http://AIR_TAILSCALE_IP_OR_NAME:5050 --output runs/federation-gpu/m1-air-gpu
 ```
 
 A lightweight network check is also available after the coordinator is listening:
@@ -151,7 +153,7 @@ After a coordinator failure, preserve **every** participant's directories, resta
 
 ```sh
 uv run macreduce federation coordinator --mode gpu --host tailscale --data-size 4096 \
-  --tracking-uri http://AIR_TAILSCALE_IP_OR_NAME:5000 --output runs/federation-gpu/coordinator --resume
+  --tracking-uri http://AIR_TAILSCALE_IP_OR_NAME:5050 --output runs/federation-gpu/coordinator --resume
 ```
 
 With `--data-size both --resume`, a size whose rounds are all committed only reruns its missing evaluations, and a worker skips a size whose final round it already prepared. If the coordinator still needs that final round, rerun that worker with the single size, for example `--data-size 4096`. MLflow runs are found again by run ID, role and client, so a resumed run continues its curves.
