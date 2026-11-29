@@ -17,7 +17,13 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from macreduce.federation.backend import ResidentLoraClient, collate, packed_rows, sample_indices
+from macreduce.federation.backend import (
+    ResidentLoraClient,
+    collate,
+    mlx_to_numpy,
+    packed_rows,
+    sample_indices,
+)
 from macreduce.federation.lora_client import BackendUnavailable
 from macreduce.federation.plan import bind_address, fingerprint, load_plan, shard_indices
 from macreduce.federation.state import RunState, pack_adapter, unpack_adapter
@@ -153,6 +159,13 @@ def test_signed_envelopes_and_safe_bind():
     for address in ["0.0.0.0", "8.8.8.8", "192.168.1.2"]:
         with pytest.raises(ValueError):
             bind_address(address)
+
+
+def test_mlx_bfloat16_converts_to_numpy_float32():
+    mx = pytest.importorskip("mlx.core")
+    out = mlx_to_numpy(mx.array([1.0, -2.0], mx.bfloat16), mx)
+    assert out.dtype == np.float32
+    np.testing.assert_allclose(out, [1.0, -2.0], atol=1e-2)
 
 
 def test_float32_and_header_validation_before_array_allocation():

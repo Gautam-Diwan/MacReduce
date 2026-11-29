@@ -81,6 +81,14 @@ def apply_compute_dtype(model, mx, dtype_name: str) -> str:
     return dtype_name
 
 
+def mlx_to_numpy(value, mx) -> np.ndarray:
+    """Cast in MLX first. NumPy cannot wrap a bfloat16 Metal buffer."""
+    if not isinstance(value, np.ndarray):
+        value = value.astype(mx.float32)
+        mx.eval(value)
+    return np.asarray(value, dtype=np.float32)
+
+
 class ResidentLoraClient:
     def __init__(self, plan: dict, spec: dict, records: list[dict]):
         self.plan, self.spec = plan, spec
@@ -147,7 +155,7 @@ class ResidentLoraClient:
         batch, lengths = collate(self.records[:1], self.tokenizer, self.plan["max_seq_length"])
         loss, grads, _tokens = self._grad(batch, lengths)
         mx.eval(loss, grads)
-        if not math.isfinite(float(loss)) or not self._finite(grads):
+        if not math.isfinite(float(mlx_to_numpy(loss, mx).item())) or not self._finite(grads):
             raise RuntimeError("backend preflight returned nonfinite loss/gradients")
         after = self.placement()
         if self.spec["device"] == "gpu_ane" and not (
@@ -168,13 +176,13 @@ class ResidentLoraClient:
     def _finite(self, tree):
         from mlx.utils import tree_flatten
 
-        return all(np.isfinite(np.asarray(value)).all() for _, value in tree_flatten(tree))
+        return all(np.isfinite(mlx_to_numpy(value, self.mx)).all() for _, value in tree_flatten(tree))
 
     def snapshot(self):
         from mlx.utils import tree_flatten
 
         self.mx.eval(self.model.trainable_parameters())
-        return {name: np.asarray(value).astype(np.float32)
+        return {name: mlx_to_numpy(value, self.mx)
                 for name, value in tree_flatten(self.model.trainable_parameters())}
 
     def load_adapter(self, state):
@@ -223,10 +231,10 @@ class ResidentLoraClient:
                 loss, tokens = self._compiled_step(self.mx.array(batch), self.mx.array(lengths))
                 self.mx.eval(loss, tokens, self.model.parameters(), self.optimizer.state)
                 used = int(tokens)
-                if used < 1 or not math.isfinite(float(loss)):
+                if used < 1 or not math.isfinite(float(mlx_to_numpy(loss, self.mx).item())):
                     raise RuntimeError("nonfinite local update; refusing to publish")
                 tokens_total += used
-                loss_total += float(loss) * used
+                loss_total += float(mlx_to_numpy(loss, self.mx).item()) * used
                 self.updates += 1
                 continue
             accumulated = None
@@ -234,7 +242,7 @@ class ResidentLoraClient:
             for _ in range(self.spec["accumulation"]):
                 batch, lengths = self._batch(self.spec["microbatch"])
                 loss, grad, tokens = self._grad(batch, lengths)
-                if tokens < 1 or not math.isfinite(float(loss)) or not self._finite(grad):
+                if tokens < 1 or not math.isfinite(float(mlx_to_numpy(loss, self.mx).item())) or not self._finite(grad):
                     raise RuntimeError("nonfinite local update; refusing to publish")
                 weighted = tree_map(lambda value, tokens=tokens: value * tokens, grad)
                 accumulated = weighted if accumulated is None else tree_map(
@@ -242,7 +250,7 @@ class ResidentLoraClient:
                 )
                 update_tokens += tokens
                 tokens_total += tokens
-                loss_total += float(loss) * tokens
+                loss_total += float(mlx_to_numpy(loss, self.mx).item()) * tokens
             grad = tree_map(
                 lambda value, update_tokens=update_tokens: value / update_tokens, accumulated
             )
