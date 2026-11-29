@@ -114,6 +114,12 @@ def load_plan(path: Path, mode: str | None = None) -> dict:
     keep = training.get("keep_generations", 2)
     if type(keep) is not int or keep < 1:
         raise ValueError("keep_generations must be a positive integer")
+    rounds = positive(training.get("rounds", 3), "rounds", 100000)
+    local_steps = positive(training.get("local_steps", 2), "local_steps", 10000)
+    warmup = 0 if recipe["lr_schedule"] is None else int(recipe["lr_schedule"].get("warmup", 0))
+    if warmup >= rounds * local_steps:
+        msg = f"warmup {warmup} must be shorter than {rounds * local_steps} local steps"
+        raise ValueError(msg)
     return {
         "schema": 1, "mode": mode, "coordinator": coordinator, "clients": clients,
         "implementation_sha256": implementation_hash(),
@@ -123,8 +129,7 @@ def load_plan(path: Path, mode: str | None = None) -> dict:
                                    "train_examples", 100000),
         "seed": seed,
         "max_seq_length": sequence,
-        "rounds": positive(training.get("rounds", 3), "rounds", 100000),
-        "local_steps": positive(training.get("local_steps", 2), "local_steps", 10000),
+        "rounds": rounds, "local_steps": local_steps,
         "wire": codec, "pack_sequences": packed, "keep_generations": keep,
         "learning_rate": float(lr), "round_timeout": deadline, "recipe": recipe,
         "scope": "explicit fixed-round pilot; hardware batch/sync calibration is TODO",

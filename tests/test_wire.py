@@ -6,6 +6,7 @@ import numpy as np
 
 from macreduce.federation.plan import load_plan
 from macreduce.federation.wire import decode, encode, layout, quantize_delta
+from macreduce.train.finetune import resolve_schedule
 
 
 def test_plan_enables_int8_packed_local_steps():
@@ -20,6 +21,8 @@ def test_plan_enables_int8_packed_local_steps():
     assert by_id["m1-air-gpu"]["compute_dtype"] == "float16"
     combined = load_plan(Path("configs/federation.yaml"), "gpu_ane")
     assert all(row["compute_dtype"] == "float16" for row in combined["clients"])
+    resolve_schedule(plan["recipe"]["lr_schedule"], plan["learning_rate"],
+                     plan["rounds"] * plan["local_steps"])
 
 
 def test_int8_roundtrip_on_lora_shapes_and_error_feedback():

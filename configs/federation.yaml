@@ -49,3 +49,5 @@ recipe:
   dropout: 0.0
   weight_decay: 0.01
   max_grad_norm: 1.0
+  # 3 rounds x 8 steps cannot host the 300-step cosine warmup. Full-curve schedule is TODO.
+  lr_schedule: null
