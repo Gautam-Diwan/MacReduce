@@ -129,6 +129,8 @@ def execute(args, get_token):
             initial = None
             if not args.resume:
                 # Bootstrap a common adapter once, then free the model. Reduction is CPU NumPy.
+                print("bootstrapping initial adapter on GPU (once; coordinator then stays on CPU)...",
+                      flush=True)
                 spec = {**plan["clients"][0], "device": "gpu", "grad_checkpoint": False}
                 bootstrap = ResidentLoraClient(plan, spec, records)
                 initial = bootstrap.setup()
@@ -137,7 +139,12 @@ def execute(args, get_token):
                 import mlx.core as mx
 
                 mx.clear_cache()
+                print("released bootstrap model", flush=True)
+            else:
+                print(f"resuming coordinator from {args.output}", flush=True)
             state = RunState(Path(args.output), plan, data_hash, initial, resume=args.resume)
+            print(f"run_id={state.meta['run_id']} committed={state.version}/{plan['rounds']}",
+                  flush=True)
             serve(state, f"{host}:{args.port}", secret)
             result = {"run_id": state.meta["run_id"], "committed_version": state.version,
                       "scope": plan["scope"]}
@@ -145,7 +152,10 @@ def execute(args, get_token):
             _address(args.server)
             if not 1 <= args.reconnect_seconds <= 86400:
                 raise ValueError("reconnect-seconds must be between 1 and 86400")
+            print(f"loading {args.client} (model + LoRA); first load can take a minute...",
+                  flush=True)
             backend = _backend(plan, args.client, records)
+            print(f"ready placement={backend.placement()}", flush=True)
             client = PersistentClient(backend, plan, args.client, data_hash,
                                       Path(args.output), secret)
             connect(client, args.server, reconnect_seconds=args.reconnect_seconds)

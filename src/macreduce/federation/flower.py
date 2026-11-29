@@ -14,6 +14,7 @@ import json
 import math
 import secrets
 import shutil
+import threading
 import time
 from importlib.metadata import version
 from pathlib import Path
@@ -46,6 +47,36 @@ from .wire import decode, encode, layout, pack_encoded, quantize_delta, unpack_e
 def check_flower_version():
     if version("flwr") != "1.43.0":
         raise RuntimeError("transport requires flwr==1.43.0; synchronize the federation extra")
+
+
+def _say(message: str) -> None:
+    print(message, flush=True)
+
+
+def _clock(seconds) -> str:
+    value = max(0, round(float(seconds)))
+    minutes, rest = divmod(value, 60)
+    if minutes:
+        return f"{minutes}m{rest:02d}s"
+    return f"{rest}s"
+
+
+class _Pulse:
+    """Daemon status line while Flower blocks on the other Macs."""
+
+    def __init__(self, message: str, interval=15.0):
+        self._stop = threading.Event()
+        self._thread = threading.Thread(
+            target=self._run, args=(message, interval), daemon=True, name="macreduce-progress")
+        self._thread.start()
+
+    def _run(self, message, interval):
+        started = time.perf_counter()
+        while not self._stop.wait(interval):
+            _say(f"{message} elapsed {_clock(time.perf_counter() - started)}")
+
+    def stop(self):
+        self._stop.set()
 
 
 def signed(body, token):
@@ -155,6 +186,7 @@ class PersistentClient(Client):
         body = self._request(ins.config, "hello")
         response = {**body, "op": "ready", "client": self.name,
                     "device": self.spec["device"], "backend_ready": True}
+        _say(f"{self.name}: hello version {body['version']}/{self.plan['rounds']}")
         return GetPropertiesRes(Status(Code.OK, "ready"), {"envelope": signed(response, self.token)})
 
     def fit(self, ins):
@@ -169,6 +201,7 @@ class PersistentClient(Client):
             raise ValueError("broadcast checksum mismatch")
         start = decode(encoded_start, self.plan["wire"], schema)
         version = request["version"]
+        current, total = version + 1, self.plan["rounds"]
         if self.meta["prepared_version"] == version:
             if self.meta["start_hash"] != digest:
                 raise ValueError("conflicting replay of an already prepared round")
@@ -178,9 +211,12 @@ class PersistentClient(Client):
                 raise ValueError("pending update checksum mismatch")
             encoded = unpack_encoded(raw, form.names)
             metrics = self.meta["metrics"]
+            _say(f"{self.name}: replaying round {current}/{total}")
         else:
             baseline = self.root / self.meta.get("generation", "initial")
             try:
+                _say(f"{self.name}: round {current}/{total} training "
+                     f"{self.plan['local_steps']} local steps")
                 after, metrics = self.backend.train_round(start)
                 delta = {key: np.asarray(after[key] - start[key], dtype=np.float32) for key in names}
                 encode_started = time.perf_counter()
@@ -203,10 +239,18 @@ class PersistentClient(Client):
                 self.backend.restore(baseline)
                 self.residual = self._load_residual()
                 raise
+            peak = metrics.get("peak_memory_bytes")
+            peak_s = "" if peak is None else f" peak={int(peak) / 1e9:.2f}GB"
+            compute = metrics.get("compute_s")
+            compute_s = "?" if compute is None else f"{float(compute):.1f}s"
+            _say(f"{self.name}: round {current}/{total} compute={compute_s} "
+                 f"loss={float(metrics['loss']):.4f} tokens={metrics['tokens']} "
+                 f"encoded={metrics['encoded_bytes']}B{peak_s}; sending")
         arrays = [encoded[key] for key in form.names]
         response = {**request, "op": "update", "client": self.name,
                     "delta_hash": tensor_digest(form.names, arrays), "metrics": metrics}
         examples = self.spec["microbatch"] * self.spec["accumulation"] * self.plan["local_steps"]
+        _say(f"{self.name}: update sent; idle until next hello")
         return FitRes(Status(Code.OK, "prepared"), ndarrays_to_parameters(arrays), examples,
                       {"envelope": signed(response, self.token)})
 
@@ -219,6 +263,8 @@ class FixedCohort(FedAvg):
         self.assignments = {}
         self._hello_s = 0.0
         self._fit_started = None
+        self._pulse = None
+        self._barriers = []
         encoded = encode(state.adapter, state.plan["wire"])
         form = layout(state.meta["schema"], state.plan["wire"])
         super().__init__(fraction_evaluate=0, min_fit_clients=len(self.expected),
@@ -231,11 +277,25 @@ class FixedCohort(FedAvg):
                 "plan_hash": self.state.plan_hash, "data_hash": self.state.meta["data_hash"],
                 "nonce": secrets.token_hex(16)}
 
+    def _stop_pulse(self):
+        if self._pulse is not None:
+            self._pulse.stop()
+            self._pulse = None
+
     def configure_fit(self, server_round, parameters, client_manager):
+        self._stop_pulse()
         hello_started = time.perf_counter()
         timeout = self.state.plan["round_timeout"]
-        if not client_manager.wait_for(len(self.expected), timeout=timeout):
-            raise RuntimeError("fixed cohort did not connect; no round was committed")
+        need = len(self.expected)
+        current, total = self.state.version + 1, self.state.plan["rounds"]
+        _say(f"round {current}/{total}: waiting for {need} clients (timeout {_clock(timeout)})")
+        deadline = time.monotonic() + timeout
+        while not client_manager.wait_for(
+                need, timeout=min(10.0, max(0.0, deadline - time.monotonic()))):
+            if time.monotonic() >= deadline:
+                raise RuntimeError("fixed cohort did not connect; no round was committed")
+            _say(f"still waiting for clients {len(client_manager.all())}/{need} "
+                 f"({_clock(deadline - time.monotonic())} until timeout)")
         proxies = list(client_manager.all().values())
         if len(proxies) != len(self.expected):
             raise RuntimeError("unexpected additional clients; refusing ambiguous cohort")
@@ -265,9 +325,14 @@ class FixedCohort(FedAvg):
             jobs.append((proxy, FitIns(parameters, {"envelope": signed(body, self.token)})))
         self._hello_s = time.perf_counter() - hello_started
         self._fit_started = time.perf_counter()
+        _say(f"round {current}/{total}: dispatched {', '.join(sorted(by_name))} "
+             f"hello {_clock(self._hello_s)}; {self.state.plan['local_steps']} local steps "
+             f"wire={self.state.plan['wire']}")
+        self._pulse = _Pulse(f"round {current}/{total}: waiting for client updates")
         return jobs
 
     def aggregate_fit(self, _server_round, results, failures):
+        self._stop_pulse()
         if failures or len(results) != len(self.expected):
             raise RuntimeError("round failed/incomplete; stop and resume the uncommitted version")
         updates = {}
@@ -311,13 +376,19 @@ class FixedCohort(FedAvg):
         }
         with (self.state.root / "rounds.jsonl").open("a") as log:
             log.write(json.dumps(summary, allow_nan=False) + "\n")
-        parts = " | ".join(
-            f"{name} compute={row['compute_s']}s tok={row['tokens']} "
-            f"wire={row['serialized_tensor_bytes']}"
-            for name, row in sorted(summary["clients"].items())
-        )
-        print(f"committed global version {self.state.version}/{self.state.plan['rounds']} "
-              f"barrier={barrier_s:.1f}s hello={self._hello_s:.1f}s | {parts}", flush=True)
+        self._barriers.append(barrier_s)
+        left = self.state.plan["rounds"] - self.state.version
+        mean = sum(self._barriers) / len(self._barriers)
+        eta = "done" if left == 0 else f"remaining ~{_clock(mean * left)} ({left} rounds)"
+        parts = []
+        for name, row in sorted(summary["clients"].items()):
+            compute = "?" if row["compute_s"] is None else f"{float(row['compute_s']):.1f}s"
+            loss = "?" if row["loss"] is None else f"{float(row['loss']):.4f}"
+            parts.append(f"{name} compute={compute} loss={loss} tok={row['tokens']} "
+                         f"wire={row['serialized_tensor_bytes']}")
+        _say(f"committed global version {self.state.version}/{self.state.plan['rounds']} "
+             f"barrier={_clock(barrier_s)} hello={_clock(self._hello_s)} | "
+             f"{' | '.join(parts)} | {eta}")
         encoded = encode(self.state.adapter, self.state.plan["wire"])
         form = layout(self.state.meta["schema"], self.state.plan["wire"])
         return (ndarrays_to_parameters([encoded[name] for name in form.names]),
@@ -331,14 +402,22 @@ def serve(state: RunState, address: str, token: str):
     server.set_max_workers(len(strategy.expected))
     grpc_server = start_grpc_server(manager, address, max_message_length=MAX_ARTIFACT_BYTES,
                                     max_concurrent_workers=max(8, len(strategy.expected) * 2))
-    print(f"Flower coordinator listening on {address}; mode={state.plan['mode']}; "
-          f"version={state.version}; clients={','.join(sorted(strategy.expected))}", flush=True)
+    remaining = state.plan["rounds"] - state.version
+    _say(f"Flower coordinator listening on {address}; mode={state.plan['mode']}; "
+         f"version={state.version}/{state.plan['rounds']}; "
+         f"clients={','.join(sorted(strategy.expected))}; "
+         f"wire={state.plan['wire']}; local_steps={state.plan['local_steps']}")
     try:
-        remaining = state.plan["rounds"] - state.version
         if remaining:
+            _say(f"{remaining} rounds to run; start the workers now")
             server.fit(remaining, timeout=state.plan["round_timeout"])
+        else:
+            _say("no remaining rounds")
+        _say("disconnecting workers")
         server.disconnect_all_clients(timeout=5)
+        _say(f"finished committed version {state.version}/{state.plan['rounds']}")
     finally:
+        strategy._stop_pulse()
         grpc_server.stop(grace=0).wait(timeout=5)
 
 
@@ -355,16 +434,23 @@ def connect(client: PersistentClient, address: str, *, reconnect_seconds=60):
 
     deadline = None
     previous_version = None
+    _say(f"{client.name}: connecting to {address}")
     while True:
         try:
             client_session(client, address)
-        except grpc.RpcError:
+        except grpc.RpcError as exc:
             version = (client.meta or {}).get("prepared_version")
             if deadline is None or version != previous_version:
                 deadline = time.monotonic() + reconnect_seconds
                 previous_version = version
-            if time.monotonic() >= deadline:
+            left = deadline - time.monotonic()
+            if left <= 0:
                 raise TimeoutError("coordinator disconnected; checkpoint retained; restart explicitly") from None
+            code = exc.code().name if hasattr(exc, "code") else type(exc).__name__
+            _say(f"{client.name}: coordinator dropped ({code}); retrying, "
+                 f"checkpoint kept ({_clock(left)} reconnect budget)")
             time.sleep(2)
         else:
+            _say(f"{client.name}: session ended after version "
+                 f"{(client.meta or {}).get('prepared_version')}")
             return

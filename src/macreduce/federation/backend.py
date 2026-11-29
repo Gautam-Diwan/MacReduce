@@ -226,17 +226,21 @@ class ResidentLoraClient:
         self.mx.reset_peak_memory()
         self.load_adapter(start)
         tokens_total, loss_total = 0, 0.0
-        for _ in range(self.plan["local_steps"]):
+        steps = self.plan["local_steps"]
+        for step in range(steps):
             if self._compiled_step is not None:
                 batch, lengths = self._batch(self.spec["microbatch"])
                 loss, tokens = self._compiled_step(self.mx.array(batch), self.mx.array(lengths))
                 self.mx.eval(loss, tokens, self.model.parameters(), self.optimizer.state)
                 used = int(tokens)
-                if used < 1 or not math.isfinite(float(mlx_to_numpy(loss, self.mx).item())):
+                step_loss = float(mlx_to_numpy(loss, self.mx).item())
+                if used < 1 or not math.isfinite(step_loss):
                     raise RuntimeError("nonfinite local update; refusing to publish")
                 tokens_total += used
-                loss_total += float(mlx_to_numpy(loss, self.mx).item()) * used
+                loss_total += step_loss * used
                 self.updates += 1
+                print(f"{self.spec['id']}: step {step + 1}/{steps} loss={step_loss:.4f} "
+                      f"tokens={tokens_total} {time.perf_counter() - started:.1f}s", flush=True)
                 continue
             accumulated = None
             update_tokens = 0
@@ -261,6 +265,9 @@ class ResidentLoraClient:
             self.optimizer.update(self.model, grad)
             self.mx.eval(self.model.parameters(), self.optimizer.state)
             self.updates += 1
+            print(f"{self.spec['id']}: step {step + 1}/{steps} "
+                  f"loss={loss_total / tokens_total:.4f} tokens={tokens_total} "
+                  f"{time.perf_counter() - started:.1f}s", flush=True)
         after = self.snapshot()
         if not all(np.isfinite(value).all() for value in after.values()):
             raise RuntimeError("nonfinite adapter after local optimizer update")
