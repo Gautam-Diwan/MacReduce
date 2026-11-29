@@ -7,11 +7,17 @@ blocks into one program: the frozen base is baked, and the LoRA factors are
 the live inputs. The prefix stays 4-bit QLoRA on the GPU. Embedding, the
 final norm, and the head stay on the GPU. A program whose device mask is not
 ``0x4`` raises.
+
+The suffix is compiled once per sequence bucket. A row is padded only to the
+smallest bucket that holds it instead of to the full context, because most
+WikiText training rows are far shorter than ``max_seq_length``.
 """
 
 from __future__ import annotations
 
 import time
+from dataclasses import dataclass, field
+from functools import lru_cache
 
 import numpy as np
 
@@ -29,6 +35,28 @@ _PROJECTIONS = (
     ("mlp", "up_proj"),
     ("mlp", "down_proj"),
 )
+# Shorter compiled lengths. max_seq_length is always compiled as the last bucket.
+_BUCKETS = (64, 128, 256)
+
+
+@dataclass
+class _Bucket:
+    """The forward and backward programs compiled for one padded sequence length."""
+
+    length: int
+    forward: object = None
+    backward: object = None
+    bwd_hidden: object = None
+    bwd_mask: object = None
+    bwd_loras: tuple = ()
+    bwd_upstream: object = None
+    calls: dict = field(default_factory=lambda: {"forward": 0, "backward": 0})
+
+    def release(self) -> None:
+        _release(self.forward)
+        _release(self.backward)
+        self.forward = None
+        self.backward = None
 
 
 def ane_stats() -> dict:
@@ -40,6 +68,8 @@ def ane_stats() -> dict:
         "qwen_suffix_blocks": engine.suffix_layers,
         "gpu_blocks": engine.cut,
         "sequence": engine.max_seq,
+        "buckets": sorted(engine.buckets),
+        "bucket_calls": {str(length): dict(bucket.calls) for length, bucket in sorted(engine.buckets.items())},
         "device_mask": hex(ANE_MASK),
         "forward_calls": engine.calls["forward"],
         "backward_calls": engine.calls["backward"],
@@ -67,7 +97,7 @@ def enable_ane_suffix(model, max_seq_length: int) -> dict:
 
 
 class SuffixEngine:
-    """One fused forward program and one fused backward program for the suffix."""
+    """A fused forward and a fused backward program for the suffix, per sequence bucket."""
 
     def __init__(self, model, max_seq_length: int):
         args = model.model.args
@@ -85,19 +115,12 @@ class SuffixEngine:
         self.rope_scaling = scaling if isinstance(scaling, dict) and scaling.get("rope_type") == "llama3" else None
         self.cut = self.n_layers
         self.suffix_layers = 0
-        self.forward_program = None
-        self.backward_program = None
+        self.buckets: dict[int, _Bucket] = {}
         self.specs: list[dict] = []
         self.lora_shapes: list[tuple[int, ...]] = []
         self.summary = ""
         self.calls = {"forward": 0, "backward": 0}
         self._reported: set[str] = set()
-        self._cos = None
-        self._sin = None
-        self._bwd_hidden = None
-        self._bwd_mask = None
-        self._bwd_loras = ()
-        self._bwd_upstream = None
 
     def compile(self) -> None:
         import aneforge as af
@@ -108,19 +131,25 @@ class SuffixEngine:
             try:
                 self._compile_width(af, width)
             except Exception as exc:  # noqa: BLE001
-                _release(self.forward_program)
-                _release(self.backward_program)
-                self.forward_program = None
-                self.backward_program = None
+                self._release_buckets()
                 message = f"{width} blocks: {type(exc).__name__}: {exc}"
                 errors.append(message)
                 print(f"neural engine suffix did not compile ({message})", flush=True)
             else:
                 self.suffix_layers = width
                 self.cut = self.n_layers - width
-                self.summary = _summary(self.cut, self.n_layers, self.max_seq)
+                self.summary = _summary(self.cut, self.n_layers, sorted(self.buckets))
                 return
         raise RuntimeError("no Qwen suffix compiled for the Neural Engine:\n" + "\n".join(errors))
+
+    def bucket_for(self, length: int) -> _Bucket:
+        """The compiled bucket a row of ``length`` tokens is padded to."""
+        return self.buckets[_pick_bucket(sorted(self.buckets), length)]
+
+    def _release_buckets(self) -> None:
+        for bucket in self.buckets.values():
+            bucket.release()
+        self.buckets = {}
 
     def forward(self, hidden, loras):
         out, batch = self._rows(hidden, loras, None)
@@ -156,35 +185,54 @@ class SuffixEngine:
         layers = self.model.layers[-width:]
         self.specs = [_layer_spec(layer) for layer in layers]
         self.lora_shapes = [shape for spec in self.specs for shape in spec["lora_shapes"]]
-        self._cos, self._sin = _rope(self.max_seq, self.head_dim, self.rope_base, self.rope_scaling)
+        lengths = _bucket_lengths(self.max_seq)
         print(
-            f"compiling neural engine suffix: {width} blocks, sequence {self.max_seq}",
+            f"compiling neural engine suffix: {width} blocks, sequences {_lengths_text(lengths)}",
             flush=True,
         )
-        hidden, mask, loras, _, out = self._tensors(af, with_upstream=False)
-        program = af.compile(out)
-        _require_ane(program, "forward")
-        self.forward_program = program
-        hidden, mask, loras, upstream, out = self._tensors(af, with_upstream=True)
-        from aneforge.autograd import backward_from
+        # The full-length bucket must compile. A shorter one that fails is skipped:
+        # its rows still run on the Neural Engine, padded to the next bucket up.
+        for length in sorted(lengths, reverse=True):
+            try:
+                self.buckets[length] = self._compile_bucket(af, length)
+            except Exception as exc:
+                if length == self.max_seq:
+                    raise
+                print(
+                    f"neural engine suffix skipped sequence {length} ({type(exc).__name__}: {exc})",
+                    flush=True,
+                )
 
-        leaves = [hidden, *loras]
-        grads = backward_from(upstream, out, leaves, stop=[*leaves, mask])
-        from aneforge._compile import compile_multi
+    def _compile_bucket(self, af, length: int) -> _Bucket:
+        bucket = _Bucket(length)
+        cos, sin = _rope(length, self.head_dim, self.rope_base, self.rope_scaling)
+        try:
+            hidden, mask, loras, _, out = self._tensors(af, length, cos, sin, with_upstream=False)
+            bucket.forward = af.compile(out)
+            _require_ane(bucket.forward, "forward")
+            hidden, mask, loras, upstream, out = self._tensors(af, length, cos, sin, with_upstream=True)
+            from aneforge.autograd import backward_from
 
-        program = compile_multi([grads[leaf] for leaf in leaves])
-        _require_ane(program, "backward")
-        self.backward_program = program
-        self._bwd_hidden = hidden
-        self._bwd_mask = mask
-        self._bwd_loras = loras
-        self._bwd_upstream = upstream
+            leaves = [hidden, *loras]
+            grads = backward_from(upstream, out, leaves, stop=[*leaves, mask])
+            from aneforge._compile import compile_multi
 
-    def _tensors(self, af, *, with_upstream: bool):
-        hidden = af.input((self.max_seq, self.dim))
-        mask = af.input((self.max_seq, self.max_seq))
+            bucket.backward = compile_multi([grads[leaf] for leaf in leaves])
+            _require_ane(bucket.backward, "backward")
+        except Exception:
+            bucket.release()
+            raise
+        bucket.bwd_hidden = hidden
+        bucket.bwd_mask = mask
+        bucket.bwd_loras = tuple(loras)
+        bucket.bwd_upstream = upstream
+        return bucket
+
+    def _tensors(self, af, length: int, cos, sin, *, with_upstream: bool):
+        hidden = af.input((length, self.dim))
+        mask = af.input((length, length))
         loras = [af.input(shape) for shape in self.lora_shapes]
-        out = _stack(hidden, mask, loras, self.specs, self._block_cfg(), self._cos, self._sin)
+        out = _stack(hidden, mask, loras, self.specs, self._block_cfg(), cos, sin)
         upstream = af.input(out.shape) if with_upstream else None
         return hidden, mask, loras, upstream, out
 
@@ -207,10 +255,13 @@ class SuffixEngine:
         if len(loras) != len(self.lora_shapes):
             msg = f"expected {len(self.lora_shapes)} LoRA tensors, got {len(loras)}"
             raise RuntimeError(msg)
-        padded = _pad(host, self.max_seq)
+        bucket = self.bucket_for(length)
+        kind = "forward" if cotangent is None else "backward"
+        bucket.calls[kind] += batch
+        padded = _pad(host, bucket.length)
         factors = [_host(value) for value in loras]
-        mask = _attention_mask(length, self.max_seq)
-        upstream = None if cotangent is None else _pad(_host(cotangent), self.max_seq)
+        mask = _mask_for(length, bucket.length)
+        upstream = None if cotangent is None else _pad(_host(cotangent), bucket.length)
         rows = []
         accumulated = [np.zeros(shape, np.float32) for shape in self.lora_shapes]
         for index in range(batch):
@@ -218,17 +269,17 @@ class SuffixEngine:
             if upstream is None:
                 produced = self._engine_call(
                     "forward",
-                    lambda feed=feed: np.asarray(self.forward_program(*feed), dtype=np.float32),
+                    lambda feed=feed: np.asarray(bucket.forward(*feed), dtype=np.float32),
                 )
-                rows.append(produced.reshape(self.max_seq, self.dim))
+                rows.append(produced.reshape(bucket.length, self.dim))
                 continue
             pieces = self._engine_call(
                 "backward",
                 lambda index=index: self._run_backward(
-                    padded[index], mask, factors, upstream[index]
+                    bucket, padded[index], mask, factors, upstream[index]
                 ),
             )
-            rows.append(pieces[0].reshape(self.max_seq, self.dim))
+            rows.append(pieces[0].reshape(bucket.length, self.dim))
             for slot, grad in enumerate(pieces[1:]):
                 accumulated[slot] += grad.reshape(self.lora_shapes[slot])
         stacked = np.stack(rows, axis=0)[:, :length]
@@ -238,7 +289,7 @@ class SuffixEngine:
         grads = [mx.array(value).astype(source.dtype) for value, source in zip(accumulated, loras, strict=False)]
         return (hidden_out, *grads), batch
 
-    def _run_backward(self, row, mask, factors, upstream):
+    def _run_backward(self, bucket, row, mask, factors, upstream):
         tried = []
         for target, scale in _candidate_scales(upstream):
             scaled = np.asarray(upstream * np.float32(scale), dtype=np.float32)
@@ -246,13 +297,13 @@ class SuffixEngine:
                 tried.append(target)
                 continue
             try:
-                values = self.backward_program(*self._backward_feed(row, mask, factors, scaled))
+                values = bucket.backward(*self._backward_feed(bucket, row, mask, factors, scaled))
             except Exception:  # noqa: BLE001
                 tried.append(target)
                 continue
             pieces = [
                 np.asarray(values[name], dtype=np.float32) / np.float32(scale)
-                for _, name in self.backward_program.output_ports
+                for _, name in bucket.backward.output_ports
             ]
             if all(np.isfinite(piece).all() for piece in pieces):
                 self._note_peak(target)
@@ -270,16 +321,16 @@ class SuffixEngine:
         self._reported.add(key)
         print(f"neural engine backward peak {target}", flush=True)
 
-    def _backward_feed(self, row, mask, factors, upstream):
+    def _backward_feed(self, bucket, row, mask, factors, upstream):
         known = {
-            id(self._bwd_hidden): row,
-            id(self._bwd_mask): mask,
-            id(self._bwd_upstream): upstream,
+            id(bucket.bwd_hidden): row,
+            id(bucket.bwd_mask): mask,
+            id(bucket.bwd_upstream): upstream,
         }
-        for tensor, value in zip(self._bwd_loras, factors, strict=False):
+        for tensor, value in zip(bucket.bwd_loras, factors, strict=False):
             known[id(tensor)] = value
         feed = []
-        for tensor in self.backward_program.input_tensors:
+        for tensor in bucket.backward.input_tensors:
             if id(tensor) in known:
                 feed.append(known[id(tensor)])
                 continue
@@ -301,13 +352,34 @@ def _widths(n_layers: int) -> list[int]:
     return [1]
 
 
-def _summary(cut: int, n_layers: int, sequence: int) -> str:
+def _bucket_lengths(max_seq: int) -> list[int]:
+    """The padded lengths to compile: each shorter bucket below ``max_seq``, then ``max_seq``."""
+    if max_seq < 1:
+        raise ValueError("max sequence length must be positive")
+    return sorted({length for length in _BUCKETS if length < max_seq} | {max_seq})
+
+
+def _pick_bucket(lengths: list[int], length: int) -> int:
+    """The smallest compiled length that holds ``length`` tokens."""
+    for candidate in sorted(lengths):
+        if candidate >= length:
+            return candidate
+    msg = f"sequence {length} is longer than every compiled suffix {sorted(lengths)}"
+    raise ValueError(msg)
+
+
+def _lengths_text(lengths: list[int]) -> str:
+    return "/".join(str(length) for length in sorted(lengths))
+
+
+def _summary(cut: int, n_layers: int, lengths: list[int]) -> str:
     if cut == 0:
         ane = f"blocks 0-{n_layers - 1}"
     elif n_layers - cut == 1:
         ane = f"block {cut}"
     else:
         ane = f"blocks {cut}-{n_layers - 1}"
+    sequence = _lengths_text(lengths)
     if cut == 0:
         return f"qwen {ane} on the neural engine, embedding and head on the gpu, sequence {sequence}"
     return (
@@ -526,6 +598,14 @@ def _attention_mask(length: int, sequence: int) -> np.ndarray:
     mask = np.triu(np.full((sequence, sequence), -1e4, np.float32), 1)
     if length < sequence:
         mask[:, length:] = -1e4
+    return mask
+
+
+@lru_cache(maxsize=64)
+def _mask_for(length: int, sequence: int) -> np.ndarray:
+    """A shared, read-only copy of ``_attention_mask``; rows of one length reuse it."""
+    mask = _attention_mask(length, sequence)
+    mask.flags.writeable = False
     return mask
 
 
