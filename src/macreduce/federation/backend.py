@@ -68,16 +68,26 @@ def packed_rows(records: list[dict], tokenizer, pack: int) -> list[list[int]]:
 
 
 def apply_compute_dtype(model, mx, dtype_name: str) -> str:
-    """Cast floating parameters to one compute dtype. Packed 4-bit codes stay uint32."""
+    """
+    Cast the frozen base to the compute dtype; LoRA weights and AdamW stay float32.
+
+    AdamW's eps (1e-8) is zero in float16, so fp16 trainables NaN on the second update.
+    LoRALinear casts its output back to the activation dtype. Packed 4-bit codes stay uint32.
+    """
     dtype = {"float32": mx.float32, "float16": mx.float16, "bfloat16": mx.bfloat16}[dtype_name]
-    from mlx.utils import tree_map
+    from mlx.utils import tree_flatten, tree_unflatten
 
-    def cast(value):
-        if getattr(value, "dtype", None) in (mx.float32, mx.float16, mx.bfloat16):
-            return value.astype(dtype)
-        return value
-
-    model.update(tree_map(cast, model.parameters()))
+    trainable = {name for name, _ in tree_flatten(model.trainable_parameters())}
+    floating = (mx.float32, mx.float16, mx.bfloat16)
+    pairs = []
+    for name, value in tree_flatten(model.parameters()):
+        if getattr(value, "dtype", None) not in floating:
+            continue
+        target = mx.float32 if name in trainable else dtype
+        if value.dtype != target:
+            pairs.append((name, value.astype(target)))
+    if pairs:
+        model.update(tree_unflatten(pairs))
     mx.eval(model.parameters())
     return dtype_name
 
@@ -151,27 +161,18 @@ class ResidentLoraClient:
         if self.plan["pack_sequences"]:
             self.packed = packed_rows(self.records, self.tokenizer, self.plan["max_seq_length"])
         self._compile_step()
-        # A real forward AND backward must succeed before a client joins a cohort.
-        # Use the packed/compiled path the round will use; a short eager line is not enough.
-        before = self.placement()
-        batch, lengths = self._example_batch()
-        if self._compiled_step is not None:
-            from tempfile import TemporaryDirectory
+        # Two real optimizer updates on the round's own path, then roll back. The first
+        # AdamW update can be finite while the second is not (fp16 eps underflow).
+        from tempfile import TemporaryDirectory
 
-            with TemporaryDirectory() as tmp:
-                self.save(Path(tmp))
-                loss, tokens = self._compiled_step(self.mx.array(batch), self.mx.array(lengths))
-                mx.eval(loss, tokens, self.model.parameters(), self.optimizer.state)
-                step_loss = float(mlx_to_numpy(loss, mx).item())
-                used = int(tokens)
+        before = self.placement()
+        initial = self.snapshot()
+        with TemporaryDirectory() as tmp:
+            self.save(Path(tmp))
+            try:
+                self.train_round(initial, steps=2)
+            finally:
                 self.restore(Path(tmp))
-            if used < 1 or not math.isfinite(step_loss):
-                raise RuntimeError("backend preflight returned nonfinite compiled loss")
-        else:
-            loss, grads, _tokens = self._grad(batch, lengths)
-            mx.eval(loss, grads)
-            if not math.isfinite(float(mlx_to_numpy(loss, mx).item())) or not self._finite(grads):
-                raise RuntimeError("backend preflight returned nonfinite loss/gradients")
         after = self.placement()
         if self.spec["device"] == "gpu_ane" and not (
             after["forward_calls"] > before["forward_calls"]
@@ -215,13 +216,6 @@ class ResidentLoraClient:
         self.model.load_weights(pairs, strict=False)
         self.mx.eval(self.model.parameters())
 
-    def _example_batch(self):
-        if self.packed is not None:
-            pack = self.plan["max_seq_length"]
-            return (np.array([self.packed[0]], dtype=np.int32),
-                    np.array([(0, pack + 1)], dtype=np.int32))
-        return collate(self.records[:1], self.tokenizer, self.plan["max_seq_length"])
-
     def _batch(self, count: int):
         source = self.packed if self.packed is not None else self.records
         indices = sample_indices(len(source), self.cursor, count, self.plan["seed"])
@@ -241,14 +235,14 @@ class ResidentLoraClient:
         self.mx.eval(loss, tokens, grads)
         return loss, grads, int(tokens)
 
-    def train_round(self, start: dict) -> tuple[dict, dict]:
+    def train_round(self, start: dict, steps: int | None = None) -> tuple[dict, dict]:
         from mlx.utils import tree_map
 
         started = time.perf_counter()
         self.mx.reset_peak_memory()
         self.load_adapter(start)
         tokens_total, loss_total = 0, 0.0
-        steps = self.plan["local_steps"]
+        steps = self.plan["local_steps"] if steps is None else steps
         bar = tqdm(total=steps, desc=self.spec["id"], unit="step", dynamic_ncols=True)
         try:
             for _step in range(steps):

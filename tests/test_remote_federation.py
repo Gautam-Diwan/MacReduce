@@ -7,6 +7,7 @@ are validated separately; the mode parametrization tests cohort orchestration.
 import functools
 import io
 import json
+import math
 import operator
 import socket
 import threading
@@ -122,9 +123,7 @@ def test_modes_configurable_batches_and_disjoint_shards():
         shards = [shard_indices(config, row["id"], 31) for row in config["clients"]]
         assert sorted(functools.reduce(operator.iadd, shards, [])) == list(range(31))
     assert plan()["clients"][-1]["grad_checkpoint"] is True
-    by_id = {row["id"]: row for row in plan()["clients"]}
-    assert by_id["m1-air-gpu"]["compile_step"] is False
-    assert by_id["m4-air-gpu"]["compile_step"] is True
+    assert all(row["compile_step"] is True for row in plan()["clients"])
     assert plan()["coordinator"] == "m4-air"
 
 
@@ -208,6 +207,35 @@ def test_mlx_bfloat16_converts_to_numpy_float32():
     out = mlx_to_numpy(mx.array([1.0, -2.0], mx.bfloat16), mx)
     assert out.dtype == np.float32
     np.testing.assert_allclose(out, [1.0, -2.0], atol=1e-2)
+
+
+def test_fp16_compute_keeps_lora_and_adamw_float32():
+    mx = pytest.importorskip("mlx.core")
+    import mlx.optimizers as optim
+    from mlx import nn
+    from mlx.utils import tree_flatten
+    from mlx_lm.tuner.lora import LoRALinear
+
+    from macreduce.federation.backend import apply_compute_dtype
+
+    model = nn.Sequential(nn.Linear(64, 64), nn.Linear(64, 64))
+    model.freeze()
+    model.layers[1] = LoRALinear.from_base(model.layers[1], r=4, scale=2.0)
+    apply_compute_dtype(model, mx, "float16")
+    trainable = dict(tree_flatten(model.trainable_parameters()))
+    assert trainable
+    assert all(value.dtype == mx.float32 for value in trainable.values())
+    assert model.layers[0].weight.dtype == mx.float16
+    optimizer = optim.AdamW(learning_rate=1e-4, weight_decay=0.01)
+    loss_and_grad = nn.value_and_grad(model, lambda m, x: (m(x).astype(mx.float32) ** 2).mean())
+    x = (mx.random.normal((8, 64)) * 1e-3).astype(mx.float16)
+    for _ in range(3):
+        loss, grad = loss_and_grad(model, x)
+        optimizer.update(model, grad)
+        mx.eval(model.parameters(), optimizer.state)
+    assert math.isfinite(loss.item())
+    for _, value in tree_flatten(model.trainable_parameters()):
+        assert np.isfinite(mlx_to_numpy(value, mx)).all()
 
 
 def test_float32_and_header_validation_before_array_allocation():

@@ -1,6 +1,6 @@
 # Three precision layers, not one:
-#   compute_dtype  per Mac (GPU fast path). Need not match across machines.
-#   snapshot/Adam  float32 (stability, common aggregation space).
+#   compute_dtype  per Mac, frozen base only (GPU fast path). Need not match across machines.
+#   LoRA + AdamW   float32 on every Mac (fp16 AdamW eps underflows to 0 and NaNs).
 #   wire           int8 with error feedback (bytes, so we can sync more often).
 # Packed 512-token rows, 8 local steps, 3 rounds. Not a three-epoch curve.
 # Tokens/credentials/Tailscale IPs do not belong in this shared file.
@@ -30,8 +30,6 @@ machines:
     accumulation: 1
     grad_checkpoint: true
     compute_dtype: float16
-    # 2026-11-28: packed compiled fp16 step was nonfinite on this M1. Eager packed stays on.
-    compile_step: false
     weight: 1.0
 training:
   rounds: 3
