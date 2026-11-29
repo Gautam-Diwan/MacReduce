@@ -183,6 +183,7 @@ class PersistentClient(Client):
             try:
                 after, metrics = self.backend.train_round(start)
                 delta = {key: np.asarray(after[key] - start[key], dtype=np.float32) for key in names}
+                encode_started = time.perf_counter()
                 encoded, self.residual = quantize_delta(delta, self.residual, self.plan["wire"])
                 raw = pack_encoded(encoded)
                 directory = self.root / f"round-{version:06d}"
@@ -190,7 +191,8 @@ class PersistentClient(Client):
                 atomic_write(directory / "delta.npz", raw)
                 np.savez(directory / "residual.npz", **self.residual)
                 metrics = {**metrics, "wire": self.plan["wire"],
-                           "encoded_bytes": len(raw)}
+                           "encoded_bytes": len(raw),
+                           "encode_s": time.perf_counter() - encode_started}
                 candidate = {**self.meta, "prepared_version": version, "start_hash": digest,
                              "generation": directory.name, "metrics": metrics,
                              "delta_file_hash": hashlib.sha256(raw).hexdigest()}
@@ -215,6 +217,8 @@ class FixedCohort(FedAvg):
         self.state, self.token = state, token
         self.expected = {row["id"] for row in state.plan["clients"]}
         self.assignments = {}
+        self._hello_s = 0.0
+        self._fit_started = None
         encoded = encode(state.adapter, state.plan["wire"])
         form = layout(state.meta["schema"], state.plan["wire"])
         super().__init__(fraction_evaluate=0, min_fit_clients=len(self.expected),
@@ -228,6 +232,7 @@ class FixedCohort(FedAvg):
                 "nonce": secrets.token_hex(16)}
 
     def configure_fit(self, server_round, parameters, client_manager):
+        hello_started = time.perf_counter()
         timeout = self.state.plan["round_timeout"]
         if not client_manager.wait_for(len(self.expected), timeout=timeout):
             raise RuntimeError("fixed cohort did not connect; no round was committed")
@@ -258,6 +263,8 @@ class FixedCohort(FedAvg):
             body = {**self._body("fit"), "client": name, "start_hash": digest}
             self.assignments[proxy.cid] = body
             jobs.append((proxy, FitIns(parameters, {"envelope": signed(body, self.token)})))
+        self._hello_s = time.perf_counter() - hello_started
+        self._fit_started = time.perf_counter()
         return jobs
 
     def aggregate_fit(self, _server_round, results, failures):
@@ -282,8 +289,35 @@ class FixedCohort(FedAvg):
             delta = decode(encoded, self.state.plan["wire"], self.state.meta["schema"])
             updates[name] = (delta, {"delta_hash": digest, "metrics": response["metrics"],
                                     "serialized_tensor_bytes": sum(map(len, result.parameters.tensors))})
+        barrier_s = 0.0 if self._fit_started is None else time.perf_counter() - self._fit_started
         self.state.commit(updates)
-        print(f"committed global version {self.state.version}/{self.state.plan['rounds']}", flush=True)
+        summary = {
+            "version": self.state.version,
+            "committed_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "barrier_s": barrier_s, "hello_s": self._hello_s,
+            "clients": {
+                name: {
+                    "tokens": receipt["metrics"]["tokens"],
+                    "loss": receipt["metrics"].get("loss"),
+                    "compute_s": receipt["metrics"].get("compute_s"),
+                    "encode_s": receipt["metrics"].get("encode_s"),
+                    "encoded_bytes": receipt["metrics"].get("encoded_bytes"),
+                    "serialized_tensor_bytes": receipt["serialized_tensor_bytes"],
+                    "peak_memory_bytes": receipt["metrics"].get("peak_memory_bytes"),
+                    "compute_dtype": (receipt["metrics"].get("placement") or {}).get("compute_dtype"),
+                }
+                for name, (_, receipt) in updates.items()
+            },
+        }
+        with (self.state.root / "rounds.jsonl").open("a") as log:
+            log.write(json.dumps(summary, allow_nan=False) + "\n")
+        parts = " | ".join(
+            f"{name} compute={row['compute_s']}s tok={row['tokens']} "
+            f"wire={row['serialized_tensor_bytes']}"
+            for name, row in sorted(summary["clients"].items())
+        )
+        print(f"committed global version {self.state.version}/{self.state.plan['rounds']} "
+              f"barrier={barrier_s:.1f}s hello={self._hello_s:.1f}s | {parts}", flush=True)
         encoded = encode(self.state.adapter, self.state.plan["wire"])
         form = layout(self.state.meta["schema"], self.state.plan["wire"])
         return (ndarrays_to_parameters([encoded[name] for name in form.names]),

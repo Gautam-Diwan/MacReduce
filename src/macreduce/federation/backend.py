@@ -223,6 +223,7 @@ class ResidentLoraClient:
         from mlx.utils import tree_map
 
         started = time.perf_counter()
+        self.mx.reset_peak_memory()
         self.load_adapter(start)
         tokens_total, loss_total = 0, 0.0
         for _ in range(self.plan["local_steps"]):
@@ -266,6 +267,7 @@ class ResidentLoraClient:
         return after, {"tokens": tokens_total, "loss": loss_total / tokens_total,
                        "optimizer_updates": self.updates, "cursor": self.cursor,
                        "compute_s": time.perf_counter() - started,
+                       "peak_memory_bytes": int(self.mx.get_peak_memory()),
                        "pack_sequences": self.plan["pack_sequences"],
                        "placement": self.placement()}
 

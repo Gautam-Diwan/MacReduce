@@ -202,6 +202,10 @@ def test_cached_result_lost_ack_and_optimizer_resume(tmp_path):
     strategy.aggregate_fit(1, results, [])
     assert state.version == 1
     np.testing.assert_array_equal(state.adapter["adapter"], [4, 4])
+    logged = json.loads((tmp_path / "server" / "rounds.jsonl").read_text().splitlines()[0])
+    assert logged["version"] == 1
+    assert "barrier_s" in logged
+    assert logged["clients"]["m4-air-gpu"]["tokens"] == 4
     # Simulate all processes restarting after commit but before clients learn the result.
     resumed = RunState(tmp_path / "server", config, DATA_HASH, resume=True)
     restored = clients_for(tmp_path, config)
