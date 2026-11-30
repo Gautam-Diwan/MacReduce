@@ -19,7 +19,7 @@ from pathlib import Path
 from macreduce.observe.plots import write_run_figures
 from macreduce.observe.telemetry import SystemTrace, energy_summary, read_series
 
-from .finetune import MetricLog, run_lora
+from .finetune import AnePlacement, MetricLog, run_lora
 from .memory import apply_memory_limit, resolve_memory_limit
 
 
@@ -90,6 +90,10 @@ def run_curve(
     if placement not in {"gpu", "gpu_ane"}:
         msg = f"unknown placement {placement}"
         raise ValueError(msg)
+    ane_options = {key: lora_kwargs.pop(key) for key in ("ane_layers", "ane_buckets") if key in lora_kwargs}
+    if ane_options and placement != "gpu_ane":
+        msg = f"{sorted(ane_options)} need placement gpu_ane, not {placement}"
+        raise ValueError(msg)
     figures = output / "figures"
     print(f"qwen3 curve: figures in {figures}, refresh every {refresh_s:.0f}s", flush=True)
     log = MetricLog(output / "history.jsonl")
@@ -107,9 +111,13 @@ def run_curve(
         kwargs = dict(lora_kwargs)
         kwargs.setdefault("steps_per_report", 10)
         if placement == "gpu_ane":
-            kwargs["ane_lora"] = True
+            kwargs["ane"] = AnePlacement(
+                layers=int(ane_options.get("ane_layers", 1)),
+                buckets=None if ane_options.get("ane_buckets") is None else tuple(ane_options["ane_buckets"]),
+            )
             print(
-                "qwen training: early blocks on the gpu, later blocks on the neural engine",
+                f"qwen training: last {kwargs['ane'].layers} decoder blocks on the neural engine, "
+                "the rest on the gpu",
                 flush=True,
             )
         body = run_lora(output, data_dir, metric_log=log, **kwargs)

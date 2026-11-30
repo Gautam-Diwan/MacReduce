@@ -83,11 +83,28 @@ def resolve_batch(config: dict, override: int | None) -> dict:
     return config
 
 
+def ane_placement(placement: dict) -> dict:
+    """
+    The optional Neural Engine options under ``placement``.
+
+    ``ane_layers`` is how many trailing decoder blocks run on the engine. ``ane_buckets`` lists the
+    shorter padded lengths compiled beside the full context; an empty list compiles only the full
+    context. Keys that are absent or null keep the trainer's defaults.
+    """
+    options: dict = {}
+    if placement.get("ane_layers") is not None:
+        options["ane_layers"] = int(placement["ane_layers"])
+    if placement.get("ane_buckets") is not None:
+        options["ane_buckets"] = tuple(int(length) for length in placement["ane_buckets"])
+    return options
+
+
 def train(config: dict, output: Path) -> dict:
     data = config["data"]
     training = config["training"]
     infra = config["infrastructure"]
     checkpoint = config.get("checkpoint") or {}
+    placement = config.get("placement") or {}
     (output / "config.yaml").write_text(yaml.safe_dump(config, sort_keys=False))
     resume = checkpoint.get("resume")
     report = run_curve(
@@ -95,7 +112,8 @@ def train(config: dict, output: Path) -> dict:
         Path(data["path"]),
         port=int(infra["prometheus_port"]),
         memory_limit_bytes=int(infra["memory_limit_bytes"]),
-        placement=str(config.get("placement", {}).get("mode", "gpu")),
+        placement=str(placement.get("mode", "gpu")),
+        **ane_placement(placement),
         iters=training.get("iters"),
         epochs=int(training["epochs"]),
         test_batches=int(training["test_batches"]),
