@@ -11,9 +11,10 @@ per LoRA factor. The frozen base gets no gradient.
 
 The engine computes in fp16, so the host rescales each cotangent before the
 backward call (``candidate_scales``) and divides the results back. An overflow
-on this M4 shows up as inf, so a nonfinite result retries the next, smaller
-peak. ``LayerStats`` records which peaks were used. Any program whose device
-mask is not ``0x4`` raises (``require_ane``).
+on this M4 shows up as inf (measured for add, multiply, matmul, and
+reduce_sum), so a nonfinite result retries the next, smaller peak.
+``LayerStats`` records which peaks were used. Any program whose device mask is
+not ``0x4`` raises (``require_ane``).
 """
 
 from __future__ import annotations
@@ -25,7 +26,7 @@ import numpy as np
 from .forge import ANE_MASK
 from .qwen_block import FACTORS, decoder_graph
 
-BACKWARD_PEAKS = (1.0, 0.25, 0.0625, 0.015625)
+BACKWARD_PEAKS = (256.0, 64.0, 16.0, 4.0, 1.0, 0.25, 0.0625, 0.015625)
 
 
 def candidate_scales(upstream: np.ndarray) -> list[tuple[float, float]]:
@@ -33,9 +34,14 @@ def candidate_scales(upstream: np.ndarray) -> list[tuple[float, float]]:
     Scales that bring the cotangent peak down this ladder.
 
     A WikiText cotangent on block 27 peaks near 1e-3. Left there, the fp16
-    query gradient pointed the wrong way. Peak 1 matched float32, and peak
-    0.25 did too. Peak 16 overflowed, and a later training batch overflowed
-    at peak 1, so the backward tries the smaller peaks before it gives up.
+    query gradient pointed the wrong way. Peak 1 was still too small for the
+    LoRA-A gradient while B is small: the product ``g @ B.T`` underflowed.
+    Measured on all 28 blocks of Qwen3-0.6B, ten steps into the baseline
+    warmup, the LoRA-A cosine against float32 fell to -0.27 at peak 1 and
+    stayed at or above 0.990 at peak 256. Peak 256 overflowed 1 to 5 of the 28
+    blocks per 512-token row, and those blocks fell back one or two rungs. An
+    older recipe (LoRA scale 20) overflowed at peak 16 and once at peak 1, so
+    the ladder continues down to 1/64.
     """
     if upstream.size == 0:
         return [(1.0, 1.0)]
@@ -48,7 +54,7 @@ def candidate_scales(upstream: np.ndarray) -> list[tuple[float, float]]:
 
 
 def loss_scale(upstream: np.ndarray) -> float:
-    """The first backward scale, which targets a cotangent peak of 1."""
+    """The first backward scale, which targets the first peak of the ladder."""
     return candidate_scales(upstream)[0][1]
 
 

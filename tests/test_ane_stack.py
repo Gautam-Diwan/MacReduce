@@ -84,14 +84,16 @@ def test_layer_stats_leave_unobserved_values_empty():
     assert report["lora_grad_norms"]["q_proj.lora_a"] == pytest.approx(np.sqrt(18.0))
 
 
-def test_loss_scale_lifts_a_small_cotangent_to_unit_peak():
+def test_loss_scale_lifts_a_small_cotangent_to_the_first_peak():
     small = np.array([1e-3, -2e-4], np.float32)
-    assert loss_scale(small) == pytest.approx(1000.0, rel=1e-3)
-    assert loss_scale(np.ones(4, np.float32)) == pytest.approx(1.0)
+    assert BACKWARD_PEAKS[0] == 256.0
+    assert list(BACKWARD_PEAKS) == sorted(BACKWARD_PEAKS, reverse=True)
+    assert loss_scale(small) == pytest.approx(256_000.0, rel=1e-3)
+    assert loss_scale(np.ones(4, np.float32)) == pytest.approx(256.0)
     assert loss_scale(np.zeros(4, np.float32)) == 1.0
     scales = candidate_scales(small)
     assert [target for target, _scale in scales] == list(BACKWARD_PEAKS)
-    assert scales[1][1] == pytest.approx(250.0, rel=1e-3)
+    assert scales[1][1] == pytest.approx(64_000.0, rel=1e-3)
 
 
 def test_attention_mask_is_causal_and_hides_padding():
@@ -166,8 +168,7 @@ def test_every_neural_engine_block_gets_the_mlx_gradient(ane_blocks):
 
     Three blocks: all on the Neural Engine. Two: block 0 on the GPU, blocks 1-2 on the engine.
     A gradient routed to the wrong block would have a cosine near zero against MLX float32.
-    LoRA B is 0.2 here so no factor is limited by the fp16 underflow in
-    ``test_small_lora_b_underflows_the_mlp_a_gradient_at_unit_peak``.
+    LoRA B is 0.2 here; the small-B case is ``test_small_lora_b_gradients_survive_fp16_at_peak_256``.
     """
     import mlx.core as mx
     from mlx import nn
@@ -211,18 +212,14 @@ def test_every_neural_engine_block_gets_the_mlx_gradient(ane_blocks):
 
 
 @_MLX
-@pytest.mark.xfail(
-    strict=True,
-    reason="known: with LoRA B near 0.02 the MLP A gradient underflows fp16 at cotangent peak 1 (Phase 2)",
-)
-def test_small_lora_b_underflows_the_mlp_a_gradient_at_unit_peak():
+def test_small_lora_b_gradients_survive_fp16_at_peak_256():
     """
-    On one block, the gate and up LoRA-A gradients lose about half their norm.
+    Early in training B is small, and at cotangent peak 1 the product ``g @ B.T`` underflowed fp16.
 
-    Measured on the M4 Pro: cosine 0.52 (gate) and 0.40 (up) against MLX float32 at
-    peak 1. LoRA B 10x larger, or a first cotangent peak of 16 or 256, brings both
-    above 0.98, so the small ``g @ B.T`` product underflows. Remove the xfail once
-    the backward scaling is fixed.
+    Measured on the M4 Pro at peak 1: gate and up LoRA-A cosine 0.52 and 0.40 against MLX float32
+    on this one-block model. The ladder now starts at peak 256, and every LoRA-A factor must match.
+    down_proj.lora_b sits near 0.97 at both peak 1 and peak 256, so it is not this underflow; its
+    cause is not diagnosed and it is not asserted here.
     """
     import mlx.core as mx
     from mlx import nn
@@ -243,8 +240,10 @@ def test_small_lora_b_underflows_the_mlp_a_gradient_at_unit_peak():
     mx.eval(grads_ane, grads_ref)
     ane = dict(tree_flatten(grads_ane))
     ref = dict(tree_flatten(grads_ref))
-    for name in ("model.layers.0.mlp.gate_proj.lora_a", "model.layers.0.mlp.up_proj.lora_a"):
-        assert _cosine(np.array(ane[name]), np.array(ref[name])) > 0.98, name
+    factors = [name for name in ref if name.endswith("lora_a")]
+    assert len(factors) == 7
+    for name in factors:
+        assert _cosine(np.array(ane[name]), np.array(ref[name])) > 0.99, name
 
 
 def _tiny_models(blocks: int = 1, lora_b: float = 0.02):
