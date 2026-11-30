@@ -28,8 +28,8 @@
   "code_revisions": {
     "phase0": "9c6edd6 (stack graph builders driven by scripts/phase0-data/all_layers.py.txt)",
     "phase1/check28_739fa42_peak1.json": "739fa42 (per-block programs, ladder from peak 1)",
-    "phase2/scan.json": "33987d2 with backprop.BACKWARD_PEAKS replaced at run time (engine-side LoRA gradients)",
-    "phase2/scan_host_fp32.json, check28_host_fp32_*": "33987d2 + host_fp32_lora_grads.patch (uncommitted, superseded)",
+    "phase2/scan.json.gz": "33987d2 with backprop.BACKWARD_PEAKS replaced at run time (engine-side LoRA gradients)",
+    "phase2/scan_host_fp32.json.gz, check28_host_fp32_*": "33987d2 + host_fp32_lora_grads.patch (uncommitted, superseded)",
     "phase2/check28_c43a235.*, residual1.*, criterion2_*, gpu_bf16_baseline.json, diagnostics/": "c43a235"
   }
 }

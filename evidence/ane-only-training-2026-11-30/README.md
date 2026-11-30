@@ -41,7 +41,7 @@ Each block is its own `mx.custom_function`, chained in a Python loop, so MLX aut
 
 ### Phase 2: LoRA-A underflow and the peak ladder
 
-Script [lora_a_scan.py](scripts/ane-only-phase2-data/lora_a_scan.py.txt), raw output [scan.json](phase2/scan.json) and [scan.log](phase2/scan.log).
+Script [lora_a_scan.py](scripts/ane-only-phase2-data/lora_a_scan.py.txt), raw output [scan.json.gz](phase2/scan.json.gz) and [scan.log](phase2/scan.log).
 
 - **Setup.** Code `33987d2`, with LoRA gradients on the engine. The ladder is replaced at run time by patching `backprop.BACKWARD_PEAKS`.
 - **Training states:**
@@ -58,7 +58,7 @@ Script [lora_a_scan.py](scripts/ane-only-phase2-data/lora_a_scan.py.txt), raw ou
 | step 12288 | 0.957–0.973 / 6–42 | 0.992–0.996 / 0 | 2–3 |
 
 - **Cause (inferred from the sweep).** At peak 1 the rank-8 product `g @ B.T` underflowed fp16 while LoRA B is small. Peaks 4, 16, 64 and 1024 are also in the raw file. Starting at 1024 retried 10–21 blocks per row and gained no accuracy over 256.
-- **Superseded variant.** [host_fp32_lora_grads.patch](phase2/host_fp32_lora_grads.patch) computed the LoRA gradients in float32 on the CPU from exported projection inputs and output gradients. Results: [scan_host_fp32.json](phase2/scan_host_fp32.json) and the `check28_host_fp32_*.json` files. It fixed step 10 at peak 1 (min 0.990), but some output gradients still underflowed at peak 1. It was dropped because the goal is to keep computation on the engine.
+- **Superseded variant.** [host_fp32_lora_grads.patch](phase2/host_fp32_lora_grads.patch) computed the LoRA gradients in float32 on the CPU from exported projection inputs and output gradients. Results: [scan_host_fp32.json.gz](phase2/scan_host_fp32.json.gz) and the `check28_host_fp32_*.json` files. It fixed step 10 at peak 1 (min 0.990), but some output gradients still underflowed at peak 1. It was dropped because the goal is to keep computation on the engine.
   - While building it we found that a `compile_multi` port that only echoes a program input reads back zeros. The down projection's output gradient is the upstream itself.
 
 ### Residual error 1: block 2 `down_proj.lora_a`
@@ -99,6 +99,15 @@ Script [residual1.py](scripts/ane-only-phase2-data/residual1.py.txt), output [re
   - So the ladder's finite check catches overflow for these ops. Other ops were not tested.
 - [overflow.txt](phase2/diagnostics/overflow.txt): `rms_norm` forward and backward match float64 with a channel at 200, 300, 1,000 or 5,800.
 - [glue_cost.txt](phase2/diagnostics/glue_cost.txt): host glue around one block's backward takes about 0.7 ms per row. This is a synthetic micro-benchmark. For 28 blocks that is about 20 ms per step (inferred).
+
+## Compressed raw files
+
+The two sweep outputs are single-line JSON files of 4.8 MB and 1.6 MB. A page that tries to render them as a diff can hang. They are stored gzip-compressed (`gzip -9 -n`) with unchanged content. Read them with `gunzip -k` or Python's `gzip.open`. SHA-256 of the decompressed JSON:
+
+- `phase2/scan.json`: `cacec93ce18e37a36b1cac93ae43e336e4c4f4cd546416981b444fd3347a8ac2`
+- `phase2/scan_host_fp32.json`: `504b6f7dec89a0106292d016c5fc7ef2e5de704cee000b72058913a2febf93b8`
+
+The logs and scripts keep the paths they were run with.
 
 ## Limitations and unknowns
 
