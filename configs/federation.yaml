@@ -6,6 +6,9 @@
 # choose one with --data-size 4096, --data-size 12288, or --data-size both (4096 first).
 # Schedule: recipe default, 300-step linear warmup then cosine to 1e-6 over rounds x 32 steps.
 # Tokens/credentials/Tailscale IPs do not belong in this shared file.
+# Modes: gpu (one GPU client per Mac), gpu_ane (block 27 on the Neural Engine), ane (all 28
+# decoder blocks on the Neural Engine; embedding, head, loss and AdamW on the GPU), split (a gpu
+# and an ane client per Mac). Engine clients compute in float16; ANEForge programs are fp16.
 # Coordinator runs on m4-air together with that machine's training worker.
 schema: 1
 mode: gpu
@@ -19,6 +22,8 @@ machines:
     weight: 1.0
     gpu_ane:
       compute_dtype: float16
+    ane:
+      compute_dtype: float16
   m4-air:
     microbatch: 1
     accumulation: 1
@@ -27,12 +32,16 @@ machines:
     weight: 1.0
     gpu_ane:
       compute_dtype: float16
+    ane:
+      compute_dtype: float16
   m1-air:
     microbatch: 1
     accumulation: 1
     grad_checkpoint: false
     compute_dtype: float16
     weight: 1.0
+    ane:
+      compute_dtype: float16
 training:
   local_steps: 32
   pack_sequences: true

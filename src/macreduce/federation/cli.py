@@ -114,16 +114,6 @@ def _address(value):
     return host, int(port)
 
 
-def _require_combination(plan):
-    if plan["mode"] == "split":
-        from .lora_client import BackendUnavailable
-
-        raise BackendUnavailable(
-            "split cohort has six logical clients but standalone ANE Qwen3 training is not "
-            "implemented; refusing to start a partial GPU-only cohort"
-        )
-
-
 def phase_directory(output: str, plan: dict) -> Path:
     return Path(output) / f"data-{plan['data_size']}"
 
@@ -248,7 +238,7 @@ def execute(args, get_token):
 
         for plan in plans:
             if plan["mode"] != "gpu":
-                raise ValueError("the packed single-Mac control is GPU-only; refuse gpu_ane/split")
+                raise ValueError("the packed single-Mac control is GPU-only; refuse gpu_ane/ane/split")
             spec = client_spec(plan, args.client)
             if spec["device"] != "gpu":
                 raise ValueError("--client must be a gpu identity for the centralized control")
@@ -259,8 +249,6 @@ def execute(args, get_token):
                 control=args.control))
         result = {"phases": results, "scope": results[0]["scope"]}
     elif action in {"coordinator", "worker"}:
-        for plan in plans:
-            _require_combination(plan)
         secret = get_token()
         # Keep optional upstream analytics off the critical training/network path.
         os.environ.setdefault("FLWR_TELEMETRY_ENABLED", "0")
@@ -297,8 +285,10 @@ def execute(args, get_token):
             if action == "plan":
                 results.append({**plan, "backend_support": {
                     "gpu": "implemented; each device requires execution preflight",
-                    "gpu_ane": "existing ANE suffix; each device requires execution preflight",
-                    "ane": "unavailable: standalone Qwen3 trainer is not implemented",
+                    "gpu_ane": "last decoder block on the Neural Engine; each device requires "
+                               "execution preflight",
+                    "ane": "every decoder block on the Neural Engine, head/loss/AdamW on the GPU; "
+                           "each device requires execution preflight",
                 }})
             elif action == "prepare":
                 from macreduce.train.finetune import prepare_dataset
@@ -321,7 +311,6 @@ def execute(args, get_token):
                 if args.execute:
                     if not args.client:
                         raise ValueError("--execute preflight requires --client")
-                    _require_combination(plan)
                     backend = _backend(plan, args.client, _records(args, plan))
                     row["backend"] = {"forward_backward_preflight": "passed",
                                       "placement": backend.placement()}
