@@ -525,3 +525,19 @@ Inspected scope: `federation/flower.py`, `backend.py`, `cli.py`, loopback tests,
 - **Implemented:** default `--reconnect-seconds` is 900 so workers can load the model, then wait for the coordinator. `join_s` is wait-for-cohort; `hello_s` is only the ready RPC and FitIns pack. Signed update metrics include `client`, required `peak_memory_bytes`, and `process_maxrss_bytes`; the coordinator logs `client/<id>/peak_memory_bytes` and refuses a FitRes peak that disagrees with that client's envelope.
 - **Not measured:** no new three-Mac run, so the 291 s join and copied 2.26 GB M1 receipt in the 2026-11-29 folder are unchanged historical artifacts.
 - Guides: [Tailscale runbook](guides/tailscale-federation.md), README start order.
+
+## 2026-11-30 — Token-matched packed local controls
+
+Inspected scope: `federation/local.py`, `cli.py`, `configs/federation.yaml` presets, [2026-11-30 equal-step report](experiments/2026-11-30-packed-local-4096.md).
+
+- **Implemented:** `macreduce federation local --control equal-tokens` sets rounds to (federated rounds × client count) on the prefix union (75 × 32 = 2,400 steps on 4,096 lines). `--control one-shard` keeps 800 steps on that `--client`'s federated IID shard. Default remains `equal-steps` (measured test 24.37). Plan hash includes `control`/`partition` so resume cannot mix arms. Subset eval at version 25 of `equal-tokens` is the 800-step checkpoint; full val/test run at the last round only.
+- **Not measured:** no 2,400-step or one-shard GPU run.
+- Guides: [Tailscale runbook](guides/tailscale-federation.md), README, 0004, state, roadmap, strategy, gaps, experiments plan.
+
+## 2026-11-30 — Token-matched packed local controls measured
+
+Inspected scope: `runs/packed-local-4096-tokens/data-4096/` and `runs/packed-local-4096-air-shard/data-4096/` vs [equal-step](experiments/2026-11-30-packed-local-4096.md) and [federation 11-29](experiments/2026-11-29-three-mac-4096-federation.md) (same val/test hashes).
+
+- **Measured:** union 2,400 steps, 813 rows, test **25.80** / full val **26.52**; subset best at v25 (23.59) then rose. Air shard 800 steps, 272 rows / 1,365 lines, test **27.55** / full val **28.41**. v0 subset 61.74. MLflow 154/0 and 54/0.
+- **Inferred:** extra union tokens overfit (not a better FedAvg baseline). FedAvg 25.10 is **+0.73** vs 800 union steps and **−2.45** vs the Air shard. Cosine for 2,400 steps is longer than the 800-step schedule.
+- Report: [2026-11-30-packed-local-token-controls](experiments/2026-11-30-packed-local-token-controls.md). Raw: [tokens](../evidence/packed-local-4096-tokens-2026-11-30/README.md), [shard](../evidence/packed-local-4096-air-shard-2026-11-30/README.md).

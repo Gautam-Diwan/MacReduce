@@ -27,6 +27,7 @@ from macreduce.federation.backend import (
     sample_indices,
 )
 from macreduce.federation.evaluate import Evaluator, due, recorded
+from macreduce.federation.local import configure_control
 from macreduce.federation.lora_client import BackendUnavailable
 from macreduce.federation.plan import (
     bind_address,
@@ -269,6 +270,27 @@ def test_full_partition_keeps_prefix_order_and_advance_skips_fedavg(tmp_path):
     assert json.loads((tmp_path / "central" / "state.json").read_text())["receipts"]["0"]["kind"] == (
         "centralized"
     )
+
+
+def test_local_controls_match_federated_steps_or_tokens():
+    config = plan("gpu")
+    steps = configure_control(config, "equal-steps")
+    tokens = configure_control(config, "equal-tokens")
+    shard = configure_control(config, "one-shard")
+    assert steps["rounds"] == config["rounds"] == 2
+    assert steps["partition"] == tokens["partition"] == "full"
+    assert tokens["rounds"] == config["rounds"] * len(config["clients"]) == 6
+    assert shard["rounds"] == config["rounds"] and shard["partition"] == "federated"
+    assert tokens["local_steps"] * tokens["rounds"] == (
+        config["local_steps"] * config["rounds"] * len(config["clients"])
+    )
+    small = load_plan(Path("configs/federation.yaml"), data_size="4096")
+    matched = configure_control(small, "equal-tokens")
+    assert matched["rounds"] == 75 and matched["local_steps"] == 32
+    assert due(matched, 25) == [("validation", 40)]
+    assert due(matched, 75) == [("validation", 40), ("validation", -1), ("test", -1)]
+    with pytest.raises(ValueError, match="control must be"):
+        configure_control(config, "union")
 
 
 def test_standalone_ane_fails_before_any_hardware_import():

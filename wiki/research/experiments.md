@@ -12,7 +12,7 @@ sources: ["S06", "S07", "S09"]
 
 The experimental unit is a complete training run, with a fixed seed, data split, model, algorithm, and hardware/network configuration. Per-step measurements from one run are not independent training replicates. Existing loopback results are a correctness smoke test, not a scaling result.
 
-**Measured 2026-11-29 / 11-30:** one seed of packed Flower/Tailscale GPU FedAvg on 4,096 lines (test 25.10) and one equal-step packed single-Mac control (test 24.37). Stages 3–4 and a **token-matched** packed control remain unrun.
+**Measured 2026-11-29 / 11-30:** packed Flower/Tailscale GPU FedAvg on 4,096 lines (test 25.10); equal-step packed union (24.37); token-matched packed union (25.80); Air one-shard (27.55). Stages 3–4 remain unrun.
 
 ## Minimum staged matrix
 

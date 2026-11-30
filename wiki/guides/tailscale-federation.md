@@ -136,15 +136,30 @@ Wait for **Flower coordinator listening**.
 
 ## Packed single-Mac control (no FedAvg)
 
-Same `configs/federation.yaml` recipe, one GPU process, the **union** of the 4,096 (or 12,288) lines packed as one stream, 25 × 32 = 800 steps, persistent AdamW, no Flower, no int8 wire, no averaging. Evaluation cadence matches the federated preset. Use this to separate federation from packing / K / schedule. It is **not** a three-client token-matched control (federation does 800 steps on each third of the data).
+Same `configs/federation.yaml` recipe, one GPU process, persistent AdamW, no Flower, no int8 wire, no averaging. `--control` picks the comparison:
+
+| `--control` | Data | Rounds × 32 on `--data-size 4096` | Separates |
+|---|---|---|---|
+| `equal-steps` (default) | union of the prefix | 25 × 32 = **800** | packing / K / schedule vs FedAvg, **not** tokens |
+| `equal-tokens` | union | 75 × 32 = **2,400** (clients × 800) | FedAvg vs the same **1,228,800** supervised tokens |
+| `one-shard` | that `--client`'s federated IID shard | 25 × 32 = **800** | FedAvg vs more passes on **less** data |
+
+Use a **new** `--output` per control. Resume with `--resume` on the same directory; a different `--control` is a different plan hash. Optional `--tracking-uri` logs a `centralized` MLflow run. **Measured 2026-11-30** on the Air: `equal-steps` test **24.37**; `equal-tokens` test **25.80** (overfit after 800 steps); Air `one-shard` test **27.55** ([800-step](../experiments/2026-11-30-packed-local-4096.md), [token controls](../experiments/2026-11-30-packed-local-token-controls.md)).
 
 ```sh
 uv run macreduce federation prepare
+# Already measured
 uv run macreduce federation local --mode gpu --data-size 4096 \
   --client m4-air-gpu --output runs/packed-local-4096
+# Token-matched (about 3× the 941 s GPU time, plus subset evals through version 75)
+uv run macreduce federation local --mode gpu --data-size 4096 \
+  --control equal-tokens --client m4-air-gpu --output runs/packed-local-4096-tokens
+# One federated shard (Air's third of the 4,096 lines)
+uv run macreduce federation local --mode gpu --data-size 4096 \
+  --control one-shard --client m4-air-gpu --output runs/packed-local-4096-air-shard
 ```
 
-On the Pro, pass `--client m4-pro-gpu`. Resume with `--resume` on the same `--output`. Optional `--tracking-uri` logs a `centralized` MLflow run. **Measured 2026-11-30** on the Air: 813 packed rows, 941 s GPU compute, full val ppl 25.20, full test **24.37** ([report](../experiments/2026-11-30-packed-local-4096.md)).
+On the Pro, pass `--client m4-pro-gpu` (and that Pro shard for `one-shard`).
 
 A lightweight network check after the coordinator is listening (`--server` with no host uses `MACREDUCE_FEDERATION_SERVER`):
 

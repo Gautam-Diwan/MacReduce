@@ -12,6 +12,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from .local import CONTROLS
 from .plan import MODES, bind_address, client_spec, data_identity, data_sizes, load_plan
 
 DATA_SIZE_HELP = "data preset from the config: 4096, 12288, or both (4096 then 12288)"
@@ -42,7 +43,12 @@ def add_parser(sub):
                                  help="MLflow server, e.g. http://m4-air:5050 (env MACREDUCE_TRACKING_URI)")
         if action == "local":
             command.add_argument("--client", default="m4-air-gpu",
-                                 help="this Mac's GPU client id (dtype/compile from federation.yaml)")
+                                 help="this Mac's GPU client id (dtype/compile/shard from federation.yaml)")
+            command.add_argument(
+                "--control", choices=list(CONTROLS), default="equal-steps",
+                help="equal-steps: union, federated round count; equal-tokens: union, "
+                     "rounds * clients; one-shard: this client's IID shard, equal-steps",
+            )
             command.add_argument("--output", required=True)
             command.add_argument("--resume", action="store_true")
         if action == "coordinator":
@@ -249,7 +255,8 @@ def execute(args, get_token):
             output = phase_directory(args.output, plan)
             results.append(run_centralized(
                 output, plan, spec, _records(args, plan), Path(args.data),
-                resume=args.resume, tracking_uri=args.tracking_uri))
+                resume=args.resume, tracking_uri=args.tracking_uri,
+                control=args.control))
         result = {"phases": results, "scope": results[0]["scope"]}
     elif action in {"coordinator", "worker"}:
         for plan in plans:

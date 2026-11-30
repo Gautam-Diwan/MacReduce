@@ -44,3 +44,12 @@ def test_local_control_defaults_to_air_gpu_and_needs_output(monkeypatch):
     assert args.client == "m4-air-gpu"
     assert args.output == "runs/packed-local"
     assert args.resume is False
+    assert args.control == "equal-steps"
+
+
+def test_local_control_accepts_token_match_and_one_shard(monkeypatch):
+    tokens = _parse(monkeypatch, "local", "--output", "runs/tok", "--control", "equal-tokens")
+    shard = _parse(monkeypatch, "local", "--output", "runs/shard", "--control", "one-shard",
+                   "--client", "m1-air-gpu")
+    assert tokens.control == "equal-tokens"
+    assert shard.control == "one-shard" and shard.client == "m1-air-gpu"

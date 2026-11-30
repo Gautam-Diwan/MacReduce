@@ -10,7 +10,7 @@ sources: ["S06", "S184", "S189"]
 
 **Decision (2026-11-29, by the project lead):** the three-Mac federated QLoRA run uses 32 local steps per round. The data size is chosen per run on the command line (4,096 lines, 12,288 lines, or both in sequence). All three Macs report metrics to one MLflow server on the M4 Air. Each choice below records the previous value so a run that goes wrong can be traced to, and rolled back from, one change.
 
-**Quality result:** 4,096-line three-Mac FedAvg full val 25.83 / test **25.10** ([2026-11-29](../experiments/2026-11-29-three-mac-4096-federation.md)). Packed single-Mac equal-step control full val 25.20 / test **24.37** ([2026-11-30](../experiments/2026-11-30-packed-local-4096.md)). Gap **+0.73** test ppl at equal steps (control used 1/3 the train tokens). The 23.30 number is still not this recipe. `12288` is unrun.
+**Quality result:** 4,096-line three-Mac FedAvg full val 25.83 / test **25.10** ([2026-11-29](../experiments/2026-11-29-three-mac-4096-federation.md)). Packed union 800: test **24.37**. Packed union 2,400: test **25.80**. Air shard 800: test **27.55** ([token controls](../experiments/2026-11-30-packed-local-token-controls.md)). Gap vs 800-step union is **+0.73** test ppl, not a missing-token effect. The 23.30 number is still not this recipe. `12288` is unrun.
 
 ## Choices and how to back them out
 
@@ -35,4 +35,4 @@ sources: ["S06", "S184", "S189"]
 
 ## Where it lives
 
-`configs/federation.yaml` (presets, 32 steps), `src/macreduce/federation/plan.py` (`data_sizes`, presets), `cli.py` (`--data-size`, `--tracking-uri`, `tracking-server`), `tracking.py` (MLflow and `mactop` sampling), the [Tailscale runbook](../guides/tailscale-federation.md) (commands and the metric table).
+`configs/federation.yaml` (presets, 32 steps), `src/macreduce/federation/plan.py` (`data_sizes`, presets), `cli.py` (`--data-size`, `--tracking-uri`, `tracking-server`, `federation local --control`), `local.py` (`equal-steps` / `equal-tokens` / `one-shard`), `tracking.py` (MLflow and `mactop` sampling), the [Tailscale runbook](../guides/tailscale-federation.md) (commands and the metric table).

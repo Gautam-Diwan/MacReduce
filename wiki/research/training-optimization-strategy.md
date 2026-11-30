@@ -123,7 +123,7 @@ One run takes R × (slowest client's K-step compute + transfer + fixed round cos
 | Phase | Change | Gate before the next phase |
 |---|---|---|
 | 0 | Per-client timing and bytes in receipts; Tailscale path; benchmark on Pro and M1; checkpoint pruning | Round barrier decomposed into compute, transfer, and fixed cost on all three Macs |
-| 1 | Packed 512-token rows, compiled step, no M1 checkpointing, K by tokens. Single-node packed control (`macreduce federation local`) | **Measured 2026-11-30:** full val 25.20, test **24.37**. Use this, not 23.30, as the packed reference. Token-matched (2,400 steps) still open |
+| 1 | Packed 512-token rows, compiled step, no M1 checkpointing, K by tokens. Single-node packed control (`macreduce federation local`) | **Measured:** union 800 test **24.37**; union 2,400 test **25.80** (overfit); Air shard 800 test **27.55**. Packed recipe stays 800 union steps |
 | 2 | Codec layer: bf16, int8 with error feedback, int4 with error feedback, on uplink and downlink | Validation perplexity per arm against fp32 at the same K, plus bytes and wall clock |
 | 3 | Outer Nesterov versus FedAvg; FFA-LoRA versus full LoRA, each with its own controls | Same metrics; one change at a time |
 | 4 | Time-budgeted rounds with token weights; FedNova arm; split GPU and ANE clients | Straggler idle time and perplexity against uniform rounds |
@@ -133,4 +133,4 @@ One run takes R × (slowest client's K-step compute + transfer + fixed round cos
 
 ## What this does not establish
 
-One packed federated arm has test ppl 25.10; the equal-step packed single-Mac arm has **24.37**. They are not token-matched. Packing, larger K, compression, outer momentum, and FFA-LoRA can each change that number, and the size of each change is unknown until the matched runs exist. The codec errors come from three early two-step deltas from one client. Step rates are from one M4 Air over 40 steps. None of these methods is new. The [three-Mac study](three-mac-wireless-federation.md) and [gaps ledger](gaps.md) track the remaining unknowns.
+One packed federated arm has test ppl 25.10; equal-step packed union **24.37**; token-matched union **25.80**; Air shard **27.55**. Extra union tokens overfit. FedAvg helps vs one shard and costs +0.73 vs 800 union steps. Packing, larger K, compression, outer momentum, and FFA-LoRA can each still change that number. The codec errors come from three early two-step deltas from one client. Step rates are from one M4 Air over 40 steps. None of these methods is new. The [three-Mac study](three-mac-wireless-federation.md) and [gaps ledger](gaps.md) track the remaining unknowns.

@@ -1,4 +1,4 @@
-"""Packed single-Mac control: same recipe and step budget as federation, no FedAvg."""
+"""Packed single-Mac control: same recipe as federation, no FedAvg."""
 
 from __future__ import annotations
 
@@ -9,6 +9,37 @@ from pathlib import Path
 from .plan import data_identity
 from .state import RunState
 
+CONTROLS = ("equal-steps", "equal-tokens", "one-shard")
+
+
+def configure_control(plan: dict, control: str) -> dict:
+    """
+    Select data partition and step budget. Does not train.
+
+    equal-steps: union of the prefix, same round count as the federated preset.
+    equal-tokens: union, rounds times the client count. one-shard: that client's
+    federated IID shard at the equal-steps budget.
+    """
+    if control not in CONTROLS:
+        msg = f"control must be one of {CONTROLS}"
+        raise ValueError(msg)
+    configured = dict(plan)
+    n_clients = len(plan["clients"])
+    if n_clients < 1:
+        raise ValueError("control needs a non-empty client list")
+    factor = n_clients if control == "equal-tokens" else 1
+    configured["rounds"] = plan["rounds"] * factor
+    configured["control"] = control
+    configured["partition"] = "federated" if control == "one-shard" else "full"
+    warmup = 0 if plan["recipe"]["lr_schedule"] is None else int(
+        plan["recipe"]["lr_schedule"].get("warmup", 0))
+    steps = configured["rounds"] * plan["local_steps"]
+    original = plan["rounds"] * plan["local_steps"]
+    if warmup < original and warmup >= steps:
+        msg = f"warmup {warmup} must be shorter than {steps} local steps"
+        raise ValueError(msg)
+    return configured
+
 
 def append_round(root: Path, row: dict) -> None:
     path = Path(root) / "rounds.jsonl"
@@ -17,19 +48,24 @@ def append_round(root: Path, row: dict) -> None:
 
 
 def run_centralized(output: Path, plan: dict, spec: dict, records: list[dict], data_dir: Path,
-                    *, resume: bool, tracking_uri: str | None) -> dict:
+                    *, resume: bool, tracking_uri: str | None, control: str = "equal-steps") -> dict:
     from .backend import ResidentLoraClient
     from .evaluate import Evaluator
 
+    plan = configure_control(plan, control)
+    partition = plan["partition"]
     root = Path(output)
-    print(f"=== centralized packed control data {plan['data_size']}: {len(records)} lines, "
-          f"{plan['rounds']} x {plan['local_steps']} steps, partition=full, no FedAvg -> {root}",
+    print(f"=== centralized packed control {control} data {plan['data_size']}: "
+          f"{len(records)} prefix lines, {plan['rounds']} x {plan['local_steps']} steps, "
+          f"partition={partition}, no FedAvg -> {root}",
           flush=True)
-    backend = ResidentLoraClient(plan, spec, records, partition="full")
-    print(f"loading {spec['id']} (model + LoRA); packing {len(records)} lines...", flush=True)
+    backend = ResidentLoraClient(plan, spec, records, partition=partition)
+    print(f"loading {spec['id']} (model + LoRA); packing {len(backend.records)} lines...",
+          flush=True)
     initial = backend.setup()
     packed = 0 if backend.packed is None else len(backend.packed)
-    print(f"ready placement={backend.placement()} packed_rows={packed}", flush=True)
+    print(f"ready placement={backend.placement()} packed_rows={packed} "
+          f"train_lines={len(backend.records)}", flush=True)
     data_hash = data_identity(records)
     trainer = root / "trainer"
     if resume and (root / "state.json").exists():
@@ -47,7 +83,8 @@ def run_centralized(output: Path, plan: dict, spec: dict, records: list[dict], d
         from .tracking import Tracker
 
         tracker = Tracker(tracking_uri, state.meta["run_id"], "centralized", plan, client=spec["id"])
-        tracker.tags({"macreduce.kind": "centralized", "macreduce.partition": "full"})
+        tracker.tags({"macreduce.kind": "centralized", "macreduce.control": control,
+                      "macreduce.partition": partition})
     tracking = None if tracker is None else (tracking_uri, tracker.run_id)
     evaluator = Evaluator(root, plan, data_dir, tracking=tracking)
     evaluator.start()
@@ -58,7 +95,8 @@ def run_centralized(output: Path, plan: dict, spec: dict, records: list[dict], d
             started = time.perf_counter()
             after, stats = backend.train_round(None)
             receipt = {
-                "kind": "centralized", "partition": "full", "id": spec["id"],
+                "kind": "centralized", "control": control, "partition": partition,
+                "id": spec["id"],
                 **{key: stats[key] for key in (
                     "tokens", "loss", "optimizer_updates", "cursor", "compute_s",
                     "peak_memory_bytes", "pack_sequences") if key in stats},
@@ -97,8 +135,10 @@ def run_centralized(output: Path, plan: dict, spec: dict, records: list[dict], d
             tracker.close("FAILED")
         raise
     return {
-        "kind": "centralized", "partition": "full", "data_size": plan["data_size"],
+        "kind": "centralized", "control": control, "partition": partition,
+        "data_size": plan["data_size"],
         "run_id": state.meta["run_id"], "committed_version": state.version,
-        "packed_rows": packed, "output": str(root),
+        "rounds": plan["rounds"], "local_steps": plan["local_steps"],
+        "packed_rows": packed, "train_lines": len(backend.records), "output": str(root),
         "scope": "packed single-Mac control; no Flower, no FedAvg, no int8 wire",
     }
