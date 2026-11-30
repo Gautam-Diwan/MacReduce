@@ -40,10 +40,29 @@ Can QLoRA training of Qwen3-0.6B run every decoder block on the Neural Engine, w
 
 - **Supported.** On this Mac, gradients from all 28 engine blocks are at least as close to float32 as the GPU bf16 path's on the rows tested. A 300-step run matches GPU training.
 - **Not supported.** Any claim about the M4 Air, the M1, longer training, or federation with engine clients.
-- **Unknown.** Where the remaining ~0.4 s of each engine step goes. Which blocks retry.
+- **Unknown.** Which blocks retry.
+
+## Phase 3 follow-up: trainer config and step time (2026-11-30)
+
+Measured on the same Mac. Details are in [the Phase 3 evidence](../../evidence/ane-only-training-phase3-2026-11-30/README.md).
+
+- **Config.** `placement.ane_layers` and `placement.ane_buckets` now reach the trainer from YAML.
+- **Smoke run.** The 500-step smoke run with all 28 blocks on the engine matched the block-27 smoke run within 1%:
+  - Validation loss at step 500: 3.1742 against 3.1767.
+  - Test perplexity: 23.015 against 23.088.
+  - It took 698 ms per step against 234 ms, because unpacked rows are padded to 512.
+- **One step, packed 512-token rows: 769 ms in total.** This answers the open question about where the step time goes.
+  - Engine execution: 475 ms.
+  - GPU head and loss: 164 ms.
+  - Glue and conversions: about 82 ms.
+  - AdamW: 38 ms.
+  - GPU only, without `mx.compile`, takes 728 ms.
 
 Next:
 
-- Phase 3: add `ane_layers` and `ane_buckets` to the trainer config, then run the trainer end to end.
 - Phase 4: a federation mode with engine clients, coordinated with the federation owner.
-- Optional: per-block dynamic cotangent scaling to cut the 12.8% retry rate.
+- Optional speed work:
+  - Shorter buckets or packed rows for the local trainer.
+  - Per-block dynamic cotangent scaling.
+  - Forward taps instead of recompute.
+  - Fewer host copies.

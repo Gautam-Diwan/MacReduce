@@ -1,0 +1,172 @@
+"""Where does one training step go with all 28 Qwen3 blocks on the Neural Engine? (git-ignored helper)
+
+Instruments, without changing repo code:
+  * aneforge Program C calls: set_input (host -> engine copy), execute (engine run), get_output (engine -> host copy)
+  * aneforge Model/MultiModel.__call__ (adds the fp32 <-> fp16 casts around Program.eval)
+  * SuffixEngine._rows (everything inside one block's MLX custom function, forward or backward)
+  * stack._host (MLX -> numpy). The first _host of block 0's forward forces the GPU embedding, and the
+    cotangent _host of the last block's backward forces the GPU final norm + head + loss forward and backward,
+    so those two are reported as GPU time.
+  * the optimizer (clip + AdamW + eval), timed directly.
+Residual = step wall time minus everything above (MLX graph building, autograd bookkeeping, Python).
+
+    uv run python -I note/ane-only-phase3-data/step_profile.py --out note/ane-only-phase3-data/step_profile.json
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from collections import defaultdict
+from pathlib import Path
+
+import mlx.core as mx
+import mlx.nn as nn
+import mlx.optimizers as optim
+import numpy as np
+from mlx_lm.tuner.trainer import default_loss
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "phase1-data"))
+import phase1_check as C  # noqa: E402
+
+from aneforge import _compile as afc  # noqa: E402
+from aneforge import _runtime as afr  # noqa: E402
+
+from macreduce.ane import stack  # noqa: E402
+
+ADAPTER = "evidence/M4_16GB/smoke_gpu_ane/2026-11-09T00-17-05/checkpoints/0000500/adapters.safetensors"
+T = defaultdict(float)  # seconds per step bucket
+N = defaultdict(int)
+CTX = {"kind": None, "offset": None, "host_calls": 0}
+
+
+def timed(bucket, fn):
+    def wrapper(*args, **kwargs):
+        began = time.perf_counter()
+        try:
+            return fn(*args, **kwargs)
+        finally:
+            T[bucket] += time.perf_counter() - began
+            N[bucket] += 1
+    return wrapper
+
+
+def install(engine) -> None:
+    lib = afr._lib
+    for name, bucket in (("ane_e5rt_program_set_input_fp16", "c_set_input"),
+                         ("ane_e5rt_program_execute", "c_execute"),
+                         ("ane_e5rt_program_get_output_fp16", "c_get_output")):
+        setattr(lib, name, timed(bucket, getattr(lib, name)))
+    afc.Model.__call__ = timed("aneforge_call_forward", afc.Model.__call__)
+    afc.MultiModel.__call__ = timed("aneforge_call_backward", afc.MultiModel.__call__)
+    original_host = stack._host
+    last = engine.suffix_layers - 1
+
+    def host(array):
+        began = time.perf_counter()
+        value = original_host(array)
+        spent = time.perf_counter() - began
+        CTX["host_calls"] += 1
+        if CTX["kind"] == "forward" and CTX["offset"] == 0 and CTX["host_calls"] == 1:
+            T["gpu_embedding_forced"] += spent
+        elif CTX["kind"] == "backward" and CTX["offset"] == last and CTX["host_calls"] == 16:
+            T["gpu_head_loss_forced"] += spent
+        else:
+            T["host_to_numpy"] += spent
+        return value
+
+    stack._host = host
+    original_rows = stack.SuffixEngine._rows
+
+    def rows(self, offset, hidden, loras, cotangent):
+        kind = "forward" if cotangent is None else "backward"
+        CTX.update(kind=kind, offset=offset, host_calls=0)
+        began = time.perf_counter()
+        try:
+            return original_rows(self, offset, hidden, loras, cotangent)
+        finally:
+            T[f"block_{kind}_total"] += time.perf_counter() - began
+            CTX.update(kind=None, offset=None)
+
+    stack.SuffixEngine._rows = rows
+
+
+def retries() -> int:
+    return sum(item["backward_retries"] for item in stack.ane_stats()["layers"])
+
+
+def profile(model, rows, optimizer, steps: int, label: str) -> dict:
+    step_fn = nn.value_and_grad(model, default_loss)
+    per_step = []
+    for index in range(steps):
+        row = rows[index % len(rows)]
+        batch = mx.array(np.array([row], np.int32))
+        lengths = mx.array(np.array([(0, len(row))], np.int32))
+        T.clear()
+        N.clear()
+        on_engine = getattr(model.model, "_ane_stack", None) is not None
+        before = retries() if on_engine else 0
+        began = time.perf_counter()
+        (loss, _n), grads = step_fn(model, batch, lengths)
+        mx.eval(loss, grads)
+        middle = time.perf_counter()
+        grads, _norm = optim.clip_grad_norm(grads, 1.0)
+        optimizer.update(model, grads)
+        mx.eval(model.parameters(), optimizer.state)
+        ended = time.perf_counter()
+        record = {k: v * 1e3 for k, v in T.items()}
+        record["step_total"] = (ended - began) * 1e3
+        record["optimizer_clip_update"] = (ended - middle) * 1e3
+        record["tokens"] = len(row) - 1
+        if on_engine:
+            record["retries"] = retries() - before
+            record["engine_calls"] = N.get("c_execute", 0)
+        per_step.append(record)
+    keys = sorted({k for r in per_step for k in r})
+    summary = {k: float(np.median([r.get(k, 0.0) for r in per_step])) for k in keys}
+    print(f"\n== {label}: median over {steps} steps (ms)")
+    for k in keys:
+        print(f"  {k:28s} {summary[k]:9.1f}")
+    return {"label": label, "median_ms": summary, "steps": per_step}
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--out", required=True)
+    parser.add_argument("--steps", type=int, default=10)
+    args = parser.parse_args()
+    report = {"adapter": ADAPTER, "runs": []}
+
+    gpu, tokenizer = C.build(ADAPTER)
+    packed = C.packed_rows(tokenizer, args.steps + 3)
+    short = []
+    for ids in C.encoded(tokenizer):
+        if 70 <= len(ids) <= 90:
+            short.append(ids)
+        if len(short) >= args.steps + 3:
+            break
+    optimizer = optim.AdamW(learning_rate=1e-5, weight_decay=0.01)
+    optimizer.init(gpu.trainable_parameters())
+    profile(gpu, packed, optimizer, 3, "gpu warmup")
+    report["runs"].append(profile(gpu, packed, optimizer, args.steps, "GPU bf16 only, packed 512 rows"))
+    del gpu, optimizer
+
+    model, _ = C.build(ADAPTER)
+    started = time.perf_counter()
+    stack.enable_ane_suffix(model, C.PACK, layers=len(model.layers))
+    report["compile_seconds"] = time.perf_counter() - started
+    install(stack._ENGINE)
+    optimizer = optim.AdamW(learning_rate=1e-5, weight_decay=0.01)
+    optimizer.init(model.trainable_parameters())
+    profile(model, packed, optimizer, 3, "ane warmup")
+    report["runs"].append(profile(model, packed, optimizer, args.steps, "28 ANE blocks, packed 512 rows"))
+    report["runs"].append(profile(model, short, optimizer, args.steps, "28 ANE blocks, 70-90 token rows padded to 512"))
+    Path(args.out).write_text(json.dumps(report, indent=2))
+    print(f"wrote {args.out}")
+
+
+if __name__ == "__main__":
+    main()

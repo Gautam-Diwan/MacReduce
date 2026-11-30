@@ -37,6 +37,7 @@ Software on this Mac: Python 3.12.16, mlx 0.32.4, mlx-lm 0.32.2, aneforge 0.4.0,
 | [gpu_ane/2026-11-09T01-14-02](summaries/gpu_ane-2026-11-09T01-14-02.json) | [qlora_gpu_ane.yaml](../../configs/M4_16GB/qlora_gpu_ane.yaml) | `caffeinate -i`. YouTube live stream from 9.3 minutes after launch to the end |
 | [gpu/2026-11-10T01-09-44](summaries/gpu-2026-11-10T01-09-44.json) | [qlora_gpu.yaml](../../configs/M4_16GB/qlora_gpu.yaml) | Clean pair, run back to back with a 300 s pause under one `caffeinate -di` |
 | [gpu_ane/2026-11-10T02-03-55](summaries/gpu_ane-2026-11-10T02-03-55.json) | [qlora_gpu_ane.yaml](../../configs/M4_16GB/qlora_gpu_ane.yaml) | Second run of the clean pair |
+| [smoke_ane28/2026-11-29T23-53-21](summaries/smoke_ane28-2026-11-29T23-53-21.json) | [smoke_ane28.yaml](../../configs/M4_16GB/smoke_ane28.yaml), first 500 steps with all 28 blocks on the Neural Engine (branch `edmund/ane-only-training`) | `caffeinate -i`. Power source, `pmset` log and other open applications not recorded |
 
 All runs were plugged in with Low Power Mode off, and `pmset` logged no sleep during any of them. For the clean pair, `pmset` shows `caffeinate` holding its assertions from 01:09:44 to 03:11:16. It shows no browser video wake lock and no audio assertion in that window, and the last keyboard activity timed out at 01:21:27. The CPU rail averaged 0.75 W (GPU only) and 1.30 W (GPU plus Neural Engine), against 2.20 W in the first full run with the stream playing. Which other applications were open during the clean pair was not recorded.
 
@@ -70,6 +71,28 @@ Seed, data, batch size 1, sequence 512, LoRA rank 8 and scale 2, and the full va
 | Test perplexity after 500 steps | 23.088 | — |
 | Median step time | 234 ms (431 tokens/s) | 541 ms over the same steps |
 | Wall time | 945 s | — |
+
+## Smoke run with all 28 blocks on the Neural Engine
+
+[smoke_ane28.yaml](../../configs/M4_16GB/smoke_ane28.yaml) is the smoke config with `placement.ane_layers: 28`. All 28 decoder blocks run on the Neural Engine, one forward and one backward program per block. Embedding, final norm, head, loss and AdamW stay on the GPU. Only sequence 512 is compiled, so every row is padded to 512 on the engine. Branch `edmund/ane-only-training`. Numbers are measured from [the summary](summaries/smoke_ane28-2026-11-29T23-53-21.json).
+
+| Measured | 28 blocks on the Neural Engine | Smoke run above (block 27 only) | Difference |
+|---|---|---|---|
+| Validation loss, step 1 | 4.1924 | 4.1913 | +0.03% |
+| Validation loss, step 500 | 3.1742 (perplexity 23.91) | 3.1767 (perplexity 23.97) | −0.08% |
+| Test perplexity, untrained / after 500 steps | 64.2368 / 23.015 | 64.2367 / 23.088 | 0 / −0.32% |
+| Median step time | 698 ms (136 tokens/s) | 234 ms (431 tokens/s) | 3.0 times slower |
+| Median full validation pass | 447 s | 202 s | 2.2 times slower |
+| Wall time | 2,065 s | 945 s | |
+| MLX peak memory | 0.97 GB | 4.26 GB | Engine programs are not counted by MLX |
+| Backward ladder | 13,144 of 14,000 block calls at peak 256, 812 at 64, 42 at 16, 2 at 4 (902 retries) | — | |
+
+- **Quality.** The run met its acceptance bar: validation loss and test perplexity within 1% of the block-27 smoke run.
+- **Speed.** Speed was not part of the bar. Unpacked WikiText rows have a median of 77 tokens, so padding to 512 leaves about 80% of the engine's work unused (inferred from the row lengths).
+- **Energy.** Not compared: the block-27 run had a YouTube stream playing.
+- **Where the time goes.** A single-step breakdown on packed 512-token rows is in [the ANE-only Phase 3 record](../ane-only-training-phase3-2026-11-30/README.md):
+  - 769 ms per step, of which 475 ms is engine execution, 164 ms GPU head and loss, and 38 ms AdamW.
+  - GPU only, without `mx.compile`, takes 728 ms per step.
 
 ## GPU plus Neural Engine across Macs
 
