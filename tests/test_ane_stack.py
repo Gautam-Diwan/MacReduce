@@ -3,19 +3,13 @@ import os
 import numpy as np
 import pytest
 
+from macreduce.ane.backprop import BACKWARD_PEAKS, LayerStats, candidate_scales, loss_scale
+from macreduce.ane.qwen_block import FACTORS, attention_mask, lora_leaves, mask_for
 from macreduce.ane.stack import (
-    _BACKWARD_PEAKS,
-    _FACTORS,
     _ane_layer_count,
-    _attention_mask,
     _bucket_lengths,
-    _candidate_scales,
     _default_buckets,
     _host,
-    _LayerStats,
-    _lora_leaves,
-    _loss_scale,
-    _mask_for,
     _pick_bucket,
 )
 
@@ -61,14 +55,14 @@ def test_a_row_takes_the_smallest_bucket_that_holds_it():
 
 
 def test_shared_mask_matches_and_cannot_be_modified():
-    mask = _mask_for(5, 8)
-    assert np.array_equal(mask, _attention_mask(5, 8))
-    assert _mask_for(5, 8) is mask
+    mask = mask_for(5, 8)
+    assert np.array_equal(mask, attention_mask(5, 8))
+    assert mask_for(5, 8) is mask
     assert not mask.flags.writeable
 
 
 def test_layer_stats_leave_unobserved_values_empty():
-    stats = _LayerStats(5)
+    stats = LayerStats(5)
     empty = stats.as_dict()
     for name in ("compile_seconds", "output_peak", "cotangent_peak", "hidden_grad_norm", "lora_grad_norms"):
         assert empty[name] is None
@@ -76,7 +70,7 @@ def test_layer_stats_leave_unobserved_values_empty():
     stats.note_forward(np.array([[1.0, -3.0]], np.float32))
     stats.note_backward(0.25, 1, np.array([0.5, -2.0], np.float32))
     stats.note_backward(1.0, 0, np.array([0.1], np.float32))
-    stats.note_gradients(np.full((1, 2, 2), 0.5, np.float32), [np.full((2, 1), 3.0, np.float32) for _ in _FACTORS])
+    stats.note_gradients(np.full((1, 2, 2), 0.5, np.float32), [np.full((2, 1), 3.0, np.float32) for _ in FACTORS])
     report = stats.as_dict()
     assert report["layer"] == 5
     assert report["forward_rows"] == 1
@@ -86,22 +80,22 @@ def test_layer_stats_leave_unobserved_values_empty():
     assert report["backward_peaks"] == {"0.25": 1, "1.0": 1}
     assert report["backward_retries"] == 1
     assert report["hidden_grad_norm"] == pytest.approx(1.0)
-    assert list(report["lora_grad_norms"]) == list(_FACTORS)
+    assert list(report["lora_grad_norms"]) == list(FACTORS)
     assert report["lora_grad_norms"]["q_proj.lora_a"] == pytest.approx(np.sqrt(18.0))
 
 
 def test_loss_scale_lifts_a_small_cotangent_to_unit_peak():
     small = np.array([1e-3, -2e-4], np.float32)
-    assert _loss_scale(small) == pytest.approx(1000.0, rel=1e-3)
-    assert _loss_scale(np.ones(4, np.float32)) == pytest.approx(1.0)
-    assert _loss_scale(np.zeros(4, np.float32)) == 1.0
-    scales = _candidate_scales(small)
-    assert [target for target, _scale in scales] == list(_BACKWARD_PEAKS)
+    assert loss_scale(small) == pytest.approx(1000.0, rel=1e-3)
+    assert loss_scale(np.ones(4, np.float32)) == pytest.approx(1.0)
+    assert loss_scale(np.zeros(4, np.float32)) == 1.0
+    scales = candidate_scales(small)
+    assert [target for target, _scale in scales] == list(BACKWARD_PEAKS)
     assert scales[1][1] == pytest.approx(250.0, rel=1e-3)
 
 
 def test_attention_mask_is_causal_and_hides_padding():
-    mask = _attention_mask(4, 6)
+    mask = attention_mask(4, 6)
     assert mask.shape == (6, 6)
     assert mask[0, 0] == 0
     assert mask[0, 1] < -100
@@ -138,7 +132,7 @@ def test_short_bucket_matches_the_full_length_program(monkeypatch):
     length = 12
     tokens = mx.random.randint(0, args.vocab_size, (1, length))
     hidden = _host(model.model.embed_tokens(tokens))[0]
-    factors = [_host(value) for value in _lora_leaves(model.layers)]
+    factors = [_host(value) for value in lora_leaves(model.layers)]
     rng = np.random.default_rng(0)
     cotangent = rng.standard_normal((length, engine.dim)).astype(np.float32)
     outputs = {}
@@ -149,10 +143,10 @@ def test_short_bucket_matches_the_full_length_program(monkeypatch):
         padded[:length] = hidden
         upstream = np.zeros((size, engine.dim), np.float32)
         upstream[:length] = cotangent
-        mask = ane_stack._attention_mask(length, size)
+        mask = attention_mask(length, size)
         produced = np.asarray(program.forward(padded, mask, *factors), dtype=np.float32)
         outputs[size] = produced.reshape(size, engine.dim)[:length]
-        pieces = engine._run_backward(program, padded, mask, factors, upstream)
+        pieces = program.run_backward(padded, mask, factors, upstream)
         gradients[size] = [pieces[0].reshape(size, engine.dim)[:length], *pieces[1:]]
     assert _cosine(outputs[16], outputs[32]) > 0.9999
     for short, full in zip(gradients[16], gradients[32], strict=True):
@@ -201,7 +195,7 @@ def test_every_neural_engine_block_gets_the_mlx_gradient(ane_blocks):
     ane = dict(tree_flatten(grads_ane))
     ref = dict(tree_flatten(grads_ref))
     assert set(ane) == set(ref)
-    assert len(ref) == 3 * len(_FACTORS)
+    assert len(ref) == 3 * len(FACTORS)
     for name, value in ref.items():
         assert _cosine(np.array(ane[name]), np.array(value)) > 0.99, name
     stats = ane_stack.ane_stats()
@@ -213,7 +207,7 @@ def test_every_neural_engine_block_gets_the_mlx_gradient(ane_blocks):
         assert item["backward_rows"] == 1
         assert sum(item["backward_peaks"].values()) == 1
         assert item["cotangent_peak"] is not None
-        assert list(item["lora_grad_norms"]) == list(_FACTORS)
+        assert list(item["lora_grad_norms"]) == list(FACTORS)
 
 
 @_MLX
@@ -307,8 +301,8 @@ def _assert_output_gradient(model, tokens) -> None:
     program = bucket.programs[0]
     hidden = np.zeros((bucket.length, engine.dim), np.float32)
     hidden[:length] = _host(model.model.embed_tokens(tokens))[0]
-    factors = [_host(value) for value in _lora_leaves(model.layers)]
-    mask = _attention_mask(length, bucket.length)
+    factors = [_host(value) for value in lora_leaves(model.layers)]
+    mask = attention_mask(length, bucket.length)
     base = np.asarray(program.forward(hidden, mask, *factors), dtype=np.float64)
     base = base.reshape(bucket.length, engine.dim)[:length]
     index = 7
@@ -321,7 +315,7 @@ def _assert_output_gradient(model, tokens) -> None:
     finite = float(np.sum((moved - base) / step * cotangent))
     upstream = np.zeros((bucket.length, engine.dim), np.float32)
     upstream[:length] = cotangent
-    values = program.backward(*engine._backward_feed(program, hidden, mask, factors, upstream))
+    values = program.backward(*program.backward_feed(hidden, mask, factors, upstream))
     pieces = [np.asarray(values[name], dtype=np.float64) for _, name in program.backward.output_ports]
     analytic = float(np.sum(pieces[1 + index]))
     assert abs(finite) > 1e-3

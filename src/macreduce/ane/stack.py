@@ -20,51 +20,27 @@ smallest bucket that holds it. One block also compiles 64/128/256 because most
 unpacked WikiText rows are short. More blocks compile only the full context by
 default: each bucket adds a forward and a backward program per block, and
 federation rows are packed to the full context.
+
+This module places the blocks and connects them to MLX. The block math is in
+``qwen_block``; compiling and running one block's programs, including the
+backward's fp16 cotangent scaling, is in ``backprop``.
 """
 
 from __future__ import annotations
 
 import time
-from dataclasses import asdict, dataclass, field
-from functools import lru_cache
+from dataclasses import dataclass, field
 
 import numpy as np
 
+from .backprop import BlockProgram, LayerStats
 from .forge import ANE_MASK
+from .qwen_block import layer_spec, lora_leaves, mask_for, rope_tables
 
 _ENGINE = None
 _ORIGINAL = None
-_PROJECTIONS = (
-    ("self_attn", "q_proj"),
-    ("self_attn", "k_proj"),
-    ("self_attn", "v_proj"),
-    ("self_attn", "o_proj"),
-    ("mlp", "gate_proj"),
-    ("mlp", "up_proj"),
-    ("mlp", "down_proj"),
-)
-# The LoRA inputs of one block, in feed order.
-_FACTORS = tuple(f"{name}.{part}" for _parent, name in _PROJECTIONS for part in ("lora_a", "lora_b"))
 # Shorter compiled lengths for a single block. max_seq_length is always compiled as the last bucket.
 _BUCKETS = (64, 128, 256)
-
-
-@dataclass
-class _Program:
-    """The forward and backward programs of one decoder block at one padded length."""
-
-    forward: object = None
-    backward: object = None
-    bwd_hidden: object = None
-    bwd_mask: object = None
-    bwd_loras: tuple = ()
-    bwd_upstream: object = None
-
-    def release(self) -> None:
-        _release(self.forward)
-        _release(self.backward)
-        self.forward = None
-        self.backward = None
 
 
 @dataclass
@@ -79,48 +55,6 @@ class _Bucket:
         for program in self.programs:
             program.release()
         self.programs = []
-
-
-@dataclass
-class _LayerStats:
-    """
-    Telemetry for one Neural Engine block.
-
-    A value that has not been observed stays ``None``; it is never reported as zero.
-    Peaks cover real tokens only, not the padded tail. Gradient norms are those of
-    the most recent backward call, summed over its rows.
-    """
-
-    layer: int
-    compile_seconds: float | None = None
-    forward_rows: int = 0
-    backward_rows: int = 0
-    backward_peaks: dict = field(default_factory=dict)
-    backward_retries: int = 0
-    output_peak: float | None = None
-    cotangent_peak: float | None = None
-    hidden_grad_norm: float | None = None
-    lora_grad_norms: dict | None = None
-
-    def note_forward(self, output: np.ndarray) -> None:
-        self.forward_rows += 1
-        self.output_peak = _running_max(self.output_peak, _peak(output))
-
-    def note_backward(self, target: float, retries: int, upstream: np.ndarray) -> None:
-        self.backward_rows += 1
-        key = str(target)
-        self.backward_peaks[key] = self.backward_peaks.get(key, 0) + 1
-        self.backward_retries += int(retries)
-        self.cotangent_peak = _running_max(self.cotangent_peak, _peak(upstream))
-
-    def note_gradients(self, hidden: np.ndarray, factors: list[np.ndarray]) -> None:
-        self.hidden_grad_norm = float(np.linalg.norm(hidden))
-        self.lora_grad_norms = {
-            name: float(np.linalg.norm(value)) for name, value in zip(_FACTORS, factors, strict=True)
-        }
-
-    def as_dict(self) -> dict:
-        return asdict(self)
 
 
 def ane_stats() -> dict:
@@ -199,7 +133,7 @@ class SuffixEngine:
         self.lengths = list(lengths)
         self.buckets: dict[int, _Bucket] = {}
         self.lora_shapes: list[list[tuple[int, ...]]] = []
-        self.stats: list[_LayerStats] = []
+        self.stats: list[LayerStats] = []
         self.functions: list = []
         self.compile_seconds: float | None = None
         self.summary = ""
@@ -261,19 +195,20 @@ class SuffixEngine:
             hidden = layer(hidden, mask, None)
         dtype = hidden.dtype
         for offset, function in enumerate(self.functions):
-            hidden = function(hidden, *_lora_leaves([inner.layers[self.cut + offset]]))
+            hidden = function(hidden, *lora_leaves([inner.layers[self.cut + offset]]))
         return inner.norm(hidden.astype(dtype))
 
     def _compile_layer(self, af, offset: int, layer) -> None:
         """Compile one block at every bucket. Only the full context is mandatory."""
         index = self.cut + offset
-        spec = _layer_spec(layer)
+        spec = layer_spec(layer)
         self.lora_shapes.append(spec["lora_shapes"])
-        stats = _LayerStats(index)
+        stats = LayerStats(index)
         started = time.perf_counter()
         for length in sorted(self.buckets, reverse=True):
             try:
-                program = self._compile_program(af, spec, length)
+                cos, sin = rope_tables(length, self.head_dim, self.rope_base, self.rope_scaling)
+                program = BlockProgram.build(af, spec, length, self.dim, self._block_cfg(), cos, sin)
             except Exception as exc:
                 if length == self.max_seq:
                     msg = (
@@ -293,39 +228,6 @@ class SuffixEngine:
             self.buckets[length].programs.append(program)
         stats.compile_seconds = time.perf_counter() - started
         self.stats.append(stats)
-
-    def _compile_program(self, af, spec: dict, length: int) -> _Program:
-        program = _Program()
-        cos, sin = _rope(length, self.head_dim, self.rope_base, self.rope_scaling)
-        try:
-            hidden, mask, loras, _, out = self._tensors(af, spec, length, cos, sin, with_upstream=False)
-            program.forward = af.compile(out)
-            _require_ane(program.forward, "forward")
-            hidden, mask, loras, upstream, out = self._tensors(af, spec, length, cos, sin, with_upstream=True)
-            from aneforge.autograd import backward_from
-
-            leaves = [hidden, *loras]
-            grads = backward_from(upstream, out, leaves, stop=[*leaves, mask])
-            from aneforge._compile import compile_multi
-
-            program.backward = compile_multi([grads[leaf] for leaf in leaves])
-            _require_ane(program.backward, "backward")
-        except Exception:
-            program.release()
-            raise
-        program.bwd_hidden = hidden
-        program.bwd_mask = mask
-        program.bwd_loras = tuple(loras)
-        program.bwd_upstream = upstream
-        return program
-
-    def _tensors(self, af, spec: dict, length: int, cos, sin, *, with_upstream: bool):
-        hidden = af.input((length, self.dim))
-        mask = af.input((length, length))
-        loras = [af.input(shape) for shape in spec["lora_shapes"]]
-        out = _stack(hidden, mask, loras, [spec], self._block_cfg(), cos, sin)
-        upstream = af.input(out.shape) if with_upstream else None
-        return hidden, mask, loras, upstream, out
 
     def _block_cfg(self) -> dict:
         return {
@@ -358,16 +260,15 @@ class SuffixEngine:
             self.calls[kind] += batch
         padded = _pad(host, bucket.length)
         factors = [_host(value) for value in loras]
-        mask = _mask_for(length, bucket.length)
+        mask = mask_for(length, bucket.length)
         upstream = None if cotangent is None else _pad(_host(cotangent), bucket.length)
         rows = []
         accumulated = [np.zeros(shape, np.float32) for shape in shapes]
         for index in range(batch):
-            feed = [padded[index], mask, *factors]
             if upstream is None:
                 produced = self._engine_call(
                     "forward",
-                    lambda feed=feed: np.asarray(program.forward(*feed), dtype=np.float32),
+                    lambda index=index: program.run_forward(padded[index], mask, factors),
                 )
                 produced = produced.reshape(bucket.length, self.dim)
                 stats.note_forward(produced[:length])
@@ -375,9 +276,7 @@ class SuffixEngine:
                 continue
             pieces = self._engine_call(
                 "backward",
-                lambda index=index: self._run_backward(
-                    program, padded[index], mask, factors, upstream[index], stats
-                ),
+                lambda index=index: program.run_backward(padded[index], mask, factors, upstream[index], stats),
             )
             rows.append(pieces[0].reshape(bucket.length, self.dim))
             for slot, grad in enumerate(pieces[1:]):
@@ -389,60 +288,6 @@ class SuffixEngine:
         hidden_grad = mx.array(stacked).astype(hidden.dtype)
         grads = [mx.array(value).astype(source.dtype) for value, source in zip(accumulated, loras, strict=True)]
         return (hidden_grad, *grads)
-
-    def _run_backward(self, program, row, mask, factors, upstream, stats=None):
-        tried = []
-        for target, scale in _candidate_scales(upstream):
-            scaled = np.asarray(upstream * np.float32(scale), dtype=np.float32)
-            if not np.isfinite(scaled).all():
-                tried.append(target)
-                continue
-            try:
-                values = program.backward(*self._backward_feed(program, row, mask, factors, scaled))
-            except Exception:  # noqa: BLE001
-                tried.append(target)
-                continue
-            pieces = [
-                np.asarray(values[name], dtype=np.float32) / np.float32(scale)
-                for _, name in program.backward.output_ports
-            ]
-            if all(np.isfinite(piece).all() for piece in pieces):
-                layer = None if stats is None else stats.layer
-                self._note_peak(target, layer)
-                if stats is not None:
-                    stats.note_backward(target, len(tried), upstream)
-                return pieces
-            tried.append(target)
-        where = "" if stats is None else f" of block {stats.layer}"
-        msg = f"neural engine backward{where} is not finite at peaks {tried}"
-        raise RuntimeError(msg)
-
-    def _note_peak(self, target: float, layer) -> None:
-        if target == _BACKWARD_PEAKS[0]:
-            return
-        key = f"peak-{layer}-{target}"
-        if key in self._reported:
-            return
-        self._reported.add(key)
-        where = "" if layer is None else f" (block {layer})"
-        print(f"neural engine backward peak {target}{where}", flush=True)
-
-    def _backward_feed(self, program, row, mask, factors, upstream):
-        known = {
-            id(program.bwd_hidden): row,
-            id(program.bwd_mask): mask,
-            id(program.bwd_upstream): upstream,
-        }
-        for tensor, value in zip(program.bwd_loras, factors, strict=False):
-            known[id(tensor)] = value
-        feed = []
-        for tensor in program.backward.input_tensors:
-            if id(tensor) in known:
-                feed.append(known[id(tensor)])
-                continue
-            value = np.asarray(tensor.attrs["value"], dtype=np.float32)
-            feed.append(value.reshape(tensor.shape))
-        return feed
 
 
 def _layer_function(engine: SuffixEngine, offset: int):
@@ -524,14 +369,6 @@ def _summary(cut: int, n_layers: int, lengths: list[int]) -> str:
     )
 
 
-def _running_max(current: float | None, value: float) -> float:
-    return value if current is None else max(current, value)
-
-
-def _peak(array: np.ndarray) -> float:
-    return float(np.max(np.abs(array))) if array.size else 0.0
-
-
 def _patch_qwen() -> None:
     global _ORIGINAL  # noqa: PLW0603
     from mlx_lm.models.qwen3 import Qwen3Model
@@ -552,132 +389,6 @@ def _patch_qwen() -> None:
     Qwen3Model._macreduce_suffix = True
 
 
-def _stack(hidden, mask, loras, specs, cfg, cos, sin):
-    cursor = 0
-    value = hidden
-    for spec in specs:
-        value, cursor = _block(value, mask, loras, cursor, spec, cfg, cos, sin)
-    if cursor != len(loras):
-        raise RuntimeError("LoRA inputs were not consumed by the suffix")
-    return value
-
-
-def _block(hidden, mask, loras, cursor, spec, cfg, cos, sin):
-    import aneforge as af
-
-    heads = cfg["heads"]
-    kv_heads = cfg["kv_heads"]
-    head_dim = cfg["head_dim"]
-    seq = hidden.shape[0]
-    groups = heads // kv_heads
-    normed = hidden.rms_norm(spec["attn_norm"], cfg["eps"])
-    query, cursor = _project(normed, spec["weights"]["q"], spec["scales"][0], loras, cursor)
-    key, cursor = _project(normed, spec["weights"]["k"], spec["scales"][1], loras, cursor)
-    value, cursor = _project(normed, spec["weights"]["v"], spec["scales"][2], loras, cursor)
-    query = query.reshape(seq, heads, head_dim)
-    key = key.reshape(seq, kv_heads, head_dim)
-    value = value.reshape(seq, kv_heads, head_dim)
-    query = query.reshape(seq * heads, head_dim).rms_norm(spec["q_norm"], cfg["eps"]).reshape(seq, heads, head_dim)
-    key = key.reshape(seq * kv_heads, head_dim).rms_norm(spec["k_norm"], cfg["eps"]).reshape(seq, kv_heads, head_dim)
-    query = query.transpose((1, 0, 2)).reshape(1, heads, seq, head_dim)
-    key = key.transpose((1, 0, 2)).reshape(1, kv_heads, seq, head_dim)
-    value = value.transpose((1, 0, 2)).reshape(1, kv_heads, seq, head_dim)
-    query = af.llm.rope(query, cos, sin)
-    key = af.llm.rope(key, cos, sin)
-    key = _repeat_kv(key, groups)
-    value = _repeat_kv(value, groups)
-    scores = (query @ key.transpose((0, 1, 3, 2))) * (head_dim**-0.5) + mask
-    mixed = (scores.softmax(-1) @ value).reshape(heads, seq, head_dim)
-    mixed = mixed.transpose((1, 0, 2)).reshape(seq, heads * head_dim)
-    attended, cursor = _project(mixed, spec["weights"]["o"], spec["scales"][3], loras, cursor)
-    hidden = hidden + attended
-    normed = hidden.rms_norm(spec["mlp_norm"], cfg["eps"])
-    gate, cursor = _project(normed, spec["weights"]["gate"], spec["scales"][4], loras, cursor)
-    up, cursor = _project(normed, spec["weights"]["up"], spec["scales"][5], loras, cursor)
-    down, cursor = _project(gate.silu() * up, spec["weights"]["down"], spec["scales"][6], loras, cursor)
-    return hidden + down, cursor
-
-
-def _project(hidden, weight, scale, loras, cursor):
-    left = loras[cursor]
-    right = loras[cursor + 1]
-    base = hidden.linear(weight)
-    update = ((hidden @ left) @ right) * float(scale)
-    return base + update, cursor + 2
-
-
-def _repeat_kv(key, groups: int):
-    if groups == 1:
-        return key
-    _batch, kv_heads, seq, head_dim = key.shape
-    matrix = np.repeat(np.eye(kv_heads, dtype=np.float16), groups, axis=0)
-    mixed = key.reshape(kv_heads, seq, head_dim).transpose((1, 2, 0)).linear(matrix)
-    return mixed.transpose((2, 0, 1)).reshape(1, kv_heads * groups, seq, head_dim)
-
-
-def _layer_spec(layer) -> dict:
-    weights = {}
-    scales = []
-    shapes = []
-    names = ("q", "k", "v", "o", "gate", "up", "down")
-    for name, proj in zip(names, _projections(layer), strict=False):
-        weights[name] = _dense(proj)
-        scales.append(float(proj.scale))
-        shapes.append(tuple(int(dim) for dim in proj.lora_a.shape))
-        shapes.append(tuple(int(dim) for dim in proj.lora_b.shape))
-    return {
-        "weights": weights,
-        "scales": scales,
-        "lora_shapes": shapes,
-        "attn_norm": _vector(layer.input_layernorm.weight),
-        "mlp_norm": _vector(layer.post_attention_layernorm.weight),
-        "q_norm": _vector(layer.self_attn.q_norm.weight),
-        "k_norm": _vector(layer.self_attn.k_norm.weight),
-    }
-
-
-def _projections(layer):
-    found = []
-    for parent, name in _PROJECTIONS:
-        module = getattr(layer, parent)
-        found.append(getattr(module, name))
-    return found
-
-
-def _lora_leaves(layers):
-    leaves = []
-    for layer in layers:
-        for proj in _projections(layer):
-            leaves.append(proj.lora_a)
-            leaves.append(proj.lora_b)
-    return leaves
-
-
-def _dense(proj) -> np.ndarray:
-    import mlx.core as mx
-
-    linear = proj.linear if hasattr(proj, "linear") else proj
-    if hasattr(linear, "scales"):
-        weight = mx.dequantize(
-            linear.weight,
-            scales=linear.scales,
-            biases=getattr(linear, "biases", None),
-            group_size=linear.group_size,
-            bits=linear.bits,
-            mode=linear.mode,
-        )
-    else:
-        weight = linear.weight
-    return _vector(weight)
-
-
-def _vector(array) -> np.ndarray:
-    import mlx.core as mx
-
-    mx.eval(array)
-    return np.ascontiguousarray(np.array(array.astype(mx.float32), copy=True))
-
-
 def _host(array) -> np.ndarray:
     import mlx.core as mx
 
@@ -691,81 +402,3 @@ def _pad(array: np.ndarray, sequence: int) -> np.ndarray:
         return array
     pad = np.zeros((array.shape[0], sequence - length, array.shape[2]), np.float32)
     return np.concatenate([array, pad], axis=1)
-
-
-_BACKWARD_PEAKS = (1.0, 0.25, 0.0625, 0.015625)
-
-
-def _candidate_scales(upstream: np.ndarray) -> list[tuple[float, float]]:
-    """
-    Scales that bring the cotangent peak down this ladder.
-
-    A WikiText cotangent on block 27 peaks near 1e-3. Left there, the fp16
-    query gradient pointed the wrong way. Peak 1 matched float32, and peak
-    0.25 did too. Peak 16 overflowed, and a later training batch overflowed
-    at peak 1, so the backward tries the smaller peaks before it gives up.
-    """
-    if upstream.size == 0:
-        return [(1.0, 1.0)]
-    peak = float(np.max(np.abs(upstream)))
-    if not np.isfinite(peak):
-        raise RuntimeError("neural engine cotangent is not finite")
-    if peak == 0.0:
-        return [(1.0, 1.0)]
-    return [(target, target / peak) for target in _BACKWARD_PEAKS]
-
-
-def _loss_scale(upstream: np.ndarray) -> float:
-    """The first backward scale, which targets a cotangent peak of 1."""
-    return _candidate_scales(upstream)[0][1]
-
-
-def _attention_mask(length: int, sequence: int) -> np.ndarray:
-    mask = np.triu(np.full((sequence, sequence), -1e4, np.float32), 1)
-    if length < sequence:
-        mask[:, length:] = -1e4
-    return mask
-
-
-@lru_cache(maxsize=64)
-def _mask_for(length: int, sequence: int) -> np.ndarray:
-    """A shared, read-only copy of ``_attention_mask``; rows of one length reuse it."""
-    mask = _attention_mask(length, sequence)
-    mask.flags.writeable = False
-    return mask
-
-
-def _rope(sequence: int, head_dim: int, base: float, scaling):
-    import aneforge as af
-
-    return af.llm.rope_tables(sequence, head_dim, base=base, scaling=scaling)
-
-
-def _require_ane(program, kind: str) -> None:
-    masks = _device_masks(program)
-    if not masks or any(mask != ANE_MASK for mask in masks):
-        msg = f"{kind} program compiled off the Neural Engine: {[hex(item) for item in masks]}"
-        raise RuntimeError(msg)
-
-
-def _device_masks(program) -> list[int]:
-    compiled = getattr(program, "_prog", None)
-    if compiled is None:
-        compiled = getattr(program, "prog", None)
-    if compiled is not None and hasattr(compiled, "_device_mask"):
-        return [int(compiled._device_mask)]
-    masks = []
-    for stage in getattr(program, "_stages", ()):
-        inner = stage.get("prog") if isinstance(stage, dict) else None
-        if inner is not None and hasattr(inner, "_device_mask"):
-            masks.append(int(inner._device_mask))
-    return masks
-
-
-def _release(program) -> None:
-    if program is None:
-        return
-    try:
-        program.release()
-    except Exception:  # noqa: BLE001
-        return
