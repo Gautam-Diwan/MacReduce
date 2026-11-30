@@ -555,3 +555,14 @@ Residual error 1 (block 2 `down_proj.lora_a`, cosine 0.96 on one row) was traced
 On the M4 MacBook Pro 16 GB, the 500-step smoke run with all 28 blocks on the Neural Engine matched the block-27 smoke run within 1%: validation loss 3.1742 against 3.1767, test perplexity 23.015 against 23.088. It ran 3.0 times slower per step, because unpacked rows are padded to 512.
 
 A single-step breakdown on packed rows found 769 ms per step: 475 ms engine execution, 164 ms GPU head and loss, about 82 ms glue and conversions, and 38 ms AdamW. GPU only takes 728 ms. The raw run directory is git-ignored; the summary keeps the full result, including history, because the raw files were never committed. [Smoke row and table](../evidence/M4_16GB/README.md#smoke-run-with-all-28-blocks-on-the-neural-engine), [Phase 3 evidence](../evidence/ane-only-training-phase3-2026-11-30/README.md). Not claimed: other Macs, federation with engine clients, longer runs.
+
+## 2026-11-30 ANE-only Phase 4: Neural Engine clients in the Flower federation (branch edmund/ane-only-training)
+
+Merged `origin/main` at `e935ce5` into the branch. Code merged cleanly; wiki index, log and state were resolved by keeping both sides. Added the `ane` federation device and mode: every decoder block runs on the Neural Engine, while embedding, head, loss and AdamW stay on the GPU. Engine clients must compute in float16. `split` (a `gpu` plus an `ane` client per Mac) is no longer refused. Two stale opt-in hardware assertions were fixed (a 300-step warmup on a 2-update test; LoRA expected float16 after `87237d3`).
+
+Measured on the M4 MacBook Pro 16 GB:
+- Default suite 141 passed and 13 skipped; the resident-client hardware test passed for `gpu`, `gpu_ane` and `ane`.
+- Real `ane` preflight passed in 81 s with 28 engine blocks and 0 GPU blocks.
+- A concurrent `split` preflight passed and raised system-wide used memory by about 7.1 GiB to 14.45 of 16 GiB, with other applications open.
+
+[Evidence](../evidence/ane-only-training-phase4-2026-11-30/README.md). [Decision 0005](decisions/0005-ane-only-placement.md) records why embedding, head, loss and AdamW stay on the GPU, the options for each part, and what that choice costs. Not claimed: M4 Air or M1 behaviour, a federated run with engine clients, sustained memory.

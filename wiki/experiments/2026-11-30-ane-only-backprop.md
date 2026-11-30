@@ -12,7 +12,7 @@ Raw artifacts, scripts, code revisions and exact scope are in [the evidence repo
 
 ## Question and acceptance criteria
 
-Can QLoRA training of Qwen3-0.6B run every decoder block on the Neural Engine, with a correct backward pass in every block? The head, loss and AdamW stay on the GPU (design decision). Two acceptance criteria were fixed on 2026-11-30, after the underflow sweep below but before the final training run:
+Can QLoRA training of Qwen3-0.6B run every decoder block on the Neural Engine, with a correct backward pass in every block? The head, loss and AdamW stay on the GPU ([decision 0005](../decisions/0005-ane-only-placement.md) records why and what it costs). Two acceptance criteria were fixed on 2026-11-30, after the underflow sweep below but before the final training run:
 
 1. Over 5 training states × 3 packed 512-token rows, at least 99% of LoRA-gradient factors reach cosine 0.99 against MLX float32, and no factor falls below 0.9 unless it is listed as a known exception.
 2. Over 300 warmup steps of the baseline recipe, every 10-step mean training loss stays within 1% of the GPU's.

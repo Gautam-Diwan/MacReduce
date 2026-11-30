@@ -212,21 +212,24 @@ uv run macreduce federation check --mode gpu \
 
 This checks TCP reachability. Worker admission checks the token, plan, and data separately. For a failed connection, check `tailscale status`, `tailscale ping`, the Air's address, and TCP 8765 permissions. `tailscale netcheck` can help diagnose a relayed connection.
 
-### Use GPU+ANE or inspect split mode
+### Use the Neural Engine: gpu_ane, ane, or split
 
-For combined GPU+ANE training, change every command's mode to `--mode gpu_ane`. Use client IDs `m4-pro-gpu_ane`, `m4-air-gpu_ane`, and `m1-air-gpu_ane`. Run the hardware checks again on all three Macs. Use a new output root, such as `runs/federation-gpu-ane`, for both coordinator and workers.
+Three modes put Qwen3 decoder blocks on the Neural Engine. Engine clients compute in float16 (`ane` and `gpu_ane` overrides in `configs/federation.yaml`). LoRA and AdamW stay float32. Every engine client must pass its own `check --execute`, and a compile or execution failure stops that client without a GPU fallback. Use a new output root per mode, such as `runs/federation-ane`, for both coordinator and workers.
 
-Combined mode places an early model prefix on GPU and a decoder suffix on ANE. ANE forward and backward checks must pass. A failure stops that client without a GPU fallback. This mode does not establish simultaneous GPU and ANE execution.
+| Mode | Clients per Mac | Placement |
+|---|---|---|
+| `gpu_ane` | 1: `<mac>-gpu_ane` | Blocks 0–26 on the GPU, block 27 on the Neural Engine |
+| `ane` | 1: `<mac>-ane` | All 28 decoder blocks on the Neural Engine, one program per block. Embedding, head, loss and AdamW on the GPU |
+| `split` | 2: `<mac>-gpu` and `<mac>-ane` | A GPU client and an `ane` client, each its own process |
 
 ```sh
-# Example combined preflight on the M1
-uv run macreduce federation check --mode gpu_ane --client m1-air-gpu_ane --execute
-
-# Inspect the proposed six-client layout without loading a model
-uv run macreduce federation plan --mode split
+# Example preflights on the M4 Pro
+uv run macreduce federation check --mode ane --client m4-pro-ane --execute
+uv run macreduce federation check --mode split --client m4-pro-gpu --execute
+uv run macreduce federation check --mode split --client m4-pro-ane --execute
 ```
 
-Split mode assigns separate GPU and ANE clients to each Mac. Its standalone ANE Qwen3 trainer is missing. Coordinator and worker startup reject this mode. Six-client planning and transport tests do not establish six-device training support.
+The `ane` client's preflight passed on the M4 MacBook Pro 16 GB. Running a `split` pair there at the same time raised system-wide used memory from 7.34 to 14.45 of 16 GiB (about +7.1 GiB), with 0.8 GiB of swap growth over 82 s. Other applications were open, so the increase, not the peak, is the better estimate; a longer run may use more. See the [Phase 4 record](evidence/ane-only-training-phase4-2026-11-30/README.md). `split` on the M1 8 GB is unlikely to fit (inferred). The M4 Air and the M1 have not run either engine mode. A full federated run in `ane` or `split` has not been done.
 
 ### Resume an interrupted run
 
@@ -353,6 +356,6 @@ sh tools/install-git-hooks.sh
 
 The hook lives in `.githooks/pre-commit` and uses the project Ruff config and the default pytest suite (MLX tests stay opt-in). `cli.py` is the composition root. Packages are `cluster` (local-SGD prototype), `train` (QLoRA curve), `federation` (Flower/Tailscale), `ane`, `serve`, and `observe`.
 
-The synthetic demo uses token-weighted local SGD on the 29,888-parameter model. The remote QLoRA path is `macreduce.federation`. It keeps each worker's AdamW state across broadcasts and reduces adapter updates with explicit objective weights. A three-Mac GPU connectivity pilot is recorded; remaining milestones are hardware calibration, the standalone ANE trainer, and the proposal's matched evaluation. See the [roadmap](wiki/project/roadmap.md). Both transports reject artifacts larger than 64 MiB.
+The synthetic demo uses token-weighted local SGD on the 29,888-parameter model. The remote QLoRA path is `macreduce.federation`. It keeps each worker's AdamW state across broadcasts and reduces adapter updates with explicit objective weights. A three-Mac GPU connectivity pilot is recorded; remaining milestones are hardware calibration, a federated run with Neural Engine clients, and the proposal's matched evaluation. See the [roadmap](wiki/project/roadmap.md). Both transports reject artifacts larger than 64 MiB.
 
 The hardware inventory distinguishes M5 GPU neural accelerators from ANE and detects CPU SME/SME2 features where permitted. It also records media engines as a future preprocessing opportunity. Inferred presence never counts as verified execution, and unknown future chip generations are not automatically declared supported.

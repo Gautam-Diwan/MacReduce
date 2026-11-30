@@ -1,0 +1,10 @@
+..............sssss..........s...........s.............................s [ 46%]
+s.....................................................ssss.............. [ 93%]
+..........                                                               [100%]
+=============================== warnings summary ===============================
+tests/test_remote_federation.py::test_actual_flower_transport_concurrent_clients[gpu]
+  /Users/edmund/Desktop/MacReduce/.venv/lib/python3.12/site-packages/mlflow/store/tracking/sqlalchemy_store.py:356: SADeprecationWarning: The ``noload`` loader strategy is deprecated and will be removed in a future release.  This option produces incorrect results by returning ``None`` for related items. (deprecated since: 2.1)
+    sqlalchemy.orm.configure_mappers()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+141 passed, 13 skipped, 1 warning in 10.77s
