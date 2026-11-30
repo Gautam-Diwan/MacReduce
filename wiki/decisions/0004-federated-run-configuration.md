@@ -2,7 +2,7 @@
 title: "Decision 0004 Federated run configuration: 32 local steps, data presets, MLflow"
 type: decision
 status: active
-updated: 2026-11-29
+updated: 2026-11-30
 sources: ["S06", "S184", "S189"]
 ---
 
@@ -10,7 +10,7 @@ sources: ["S06", "S184", "S189"]
 
 **Decision (2026-11-29, by the project lead):** the three-Mac federated QLoRA run uses 32 local steps per round. The data size is chosen per run on the command line (4,096 lines, 12,288 lines, or both in sequence). All three Macs report metrics to one MLflow server on the M4 Air. Each choice below records the previous value so a run that goes wrong can be traced to, and rolled back from, one change.
 
-None of these choices has a quality result yet. They are configuration, not findings.
+**Quality result:** 4,096-line three-Mac FedAvg full val 25.83 / test **25.10** ([2026-11-29](../experiments/2026-11-29-three-mac-4096-federation.md)). Packed single-Mac equal-step control full val 25.20 / test **24.37** ([2026-11-30](../experiments/2026-11-30-packed-local-4096.md)). Gap **+0.73** test ppl at equal steps (control used 1/3 the train tokens). The 23.30 number is still not this recipe. `12288` is unrun.
 
 ## Choices and how to back them out
 
@@ -27,7 +27,7 @@ None of these choices has a quality result yet. They are configuration, not find
 ## Consequences and risks
 
 - **Inferred:** with 32 local steps, each client moves further from the global adapter between averages. With AdamW and IID shards this is expected to be stable, since DiLoCo [S184](../sources/S184.md) uses hundreds of inner steps. It is still a change from the measured 8-step test. Watch `round/delta_norm`, `round/global_update_norm`, `train/grad_norm` and the validation subset in the first five rounds.
-- **Inferred:** a round takes longer (M1 compute about 75–100 s without checkpointing), so the 4,096-line run is about 45–55 minutes and the 12,288-line run about 2.5–3 hours. Unmeasured until the run.
+- **Measured:** M1 compute median 75.9 s/round without checkpointing; 4,096-line wall 48:59 (then ~21 min of queued full eval). **Inferred:** 12,288-line wall about 2.5–3 hours if M1 rates hold (unmeasured).
 - The 12,288-line run has no single-Mac baseline, so its perplexity must not be reported as a federation-versus-single-Mac comparison until one exists. It is also not the 4,096-line run with more data only: steps per Mac and evaluation cadence differ.
 - With `both`, the first size's full validation and test run on the Air's GPU while the second size trains. Air step times in that window are slower; the M1 still sets the round time.
 - MLflow has no login and is reachable only on the tailnet. Local JSONL files remain the record; MLflow failures are printed and counted, never hidden.

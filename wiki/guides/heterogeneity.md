@@ -2,13 +2,13 @@
 title: "Schedule unequal Macs without hiding objective changes"
 type: implementation
 status: proposed
-updated: 2026-11-28
+updated: 2026-11-30
 sources: ["S06", "S07", "S08"]
 ---
 
 # Schedule unequal Macs without hiding objective changes
 
-**Planning update 2026-11-12:** the [three-Mac study](../research/three-mac-wireless-federation.md) applies this objective/throughput distinction to an M4 Air 24 GB, M4 Pro 16 GB, and M1 Air 8 GB. Its revised main arm calibrates different microbatch/accumulation settings and proportional random shards to balance round duration, with common K, a fixed total data objective, matched controls and separate two-M4 versus three-Mac measurements. Uniform batch-1 work is retained as a control only. The 2026-11-24 GPU pilot used that uniform control for six local steps; M1 three-epoch fit/speed is still unverified.
+**Planning update 2026-11-12:** the [three-Mac study](../research/three-mac-wireless-federation.md) applies this objective/throughput distinction to an M4 Air 24 GB, M4 Pro 16 GB, and M1 Air 8 GB. Its revised main arm calibrates different microbatch/accumulation settings and proportional random shards to balance round duration, with common K, a fixed total data objective, matched controls and separate two-M4 versus three-Mac measurements. Uniform batch-1 work is retained as a control only. The 2026-11-24 GPU pilot used that uniform control for six local steps. The 2026-11-29 4,096-line run used uniform K=32 for 800 packed steps without M1 checkpointing ([report](../experiments/2026-11-29-three-mac-4096-federation.md)); M1 peak memory for that run is still uncopied.
 
 The current system permits different worker batch sizes but fixes K and learning rate for the run. It weights parameters by processed tokens. Increasing a worker's contribution can also increase the influence of its local domain. Decide the desired data distribution before optimizing scheduling.
 
@@ -22,7 +22,7 @@ Calibrate several safe batch sizes before training, with repeated measurements. 
 
 ## Stage two allows different local horizons
 
-**Update 2026-11-28:** the measured M1 is 3–7× slower per step than the M4s. The [heterogeneous local steps note](../research/heterogeneous-local-steps.md) reads FedNova, FedProx, SCAFFOLD, async Local-SGD and HALoS and proposes K = 24/16/8 with speed-proportional shards after the uniform control. Not enabled.
+**Update 2026-11-30:** at K=32 without M1 checkpointing the M1 remains 3.7× slower than the Pro on median step time (2.37 vs 0.64 s). **2026-11-28:** with checkpointing the M1 was 3–7× slower. The [heterogeneous local steps note](../research/heterogeneous-local-steps.md) reads FedNova, FedProx, SCAFFOLD, async Local-SGD and HALoS and proposes K = 24/16/8 with speed-proportional shards after the uniform control. Not enabled.
 
 Unequal K can bias naive aggregation. [FedNova](../sources/S06.md) addresses objective inconsistency; [HEW-Local SGD](../sources/S08.md) is further relevant theory. Read full papers and their assumptions before claiming a correction for Transformer training.
 

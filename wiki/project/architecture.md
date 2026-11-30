@@ -2,7 +2,7 @@
 title: "Training architecture and extension points"
 type: design
 status: active
-updated: 2026-11-25
+updated: 2026-11-30
 sources: ["S04", "S20"]
 ---
 
@@ -14,7 +14,7 @@ The package is grouped by seam. `macreduce.cli` is the composition root. Optiona
 |---|---|---|
 | [cluster](../../src/macreduce/cluster/__init__.py) | Retained local-SGD prototype: [coordinator](../../src/macreduce/cluster/coordinator.py), [worker](../../src/macreduce/cluster/worker.py), [artifacts](../../src/macreduce/cluster/artifacts.py), toy [model](../../src/macreduce/cluster/model.py) | Round plans, aggregation policy, optimizer state |
 | [train](../../src/macreduce/train/__init__.py) | Qwen3 QLoRA curve, memory budget, batch search, [train-plan](../../src/macreduce/train/plan.py) | Recipe, checkpoint identity, resume gates |
-| [federation](../../src/macreduce/federation/__init__.py) | Flower/Tailscale transport, FedAvg identities, resident LoRA client. Plan, backend, state, Flower adapter, and CLI stay separate files | Auth, recovery, int8 payload, cohort identity |
+| [federation](../../src/macreduce/federation/__init__.py) | Flower/Tailscale transport, FedAvg identities, resident LoRA client, packed single-Mac `local` control. Plan, backend, state, Flower adapter, and CLI stay separate files | Auth, recovery, int8 payload, cohort identity |
 | [ane](../../src/macreduce/ane/__init__.py) | Neural Engine ranking, ANEForge programs, Qwen suffix compile | Fail-closed missing extra; no silent GPU fallback |
 | [serve](../../src/macreduce/serve/__init__.py) | Phase-placement scheduler and mlx-lm executor | Serving remains future course scope |
 | [observe](../../src/macreduce/observe/__init__.py) | Host events, mactop traces, plots, Accelerate SGEMM probe | Thermal/memory sampling, uncertainty |

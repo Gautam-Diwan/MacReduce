@@ -2,7 +2,7 @@
 title: "Implementation order and completion gates"
 type: plan
 status: active
-updated: 2026-11-28
+updated: 2026-11-30
 sources: ["S27", "S32", "S33"]
 ---
 
@@ -11,10 +11,10 @@ sources: ["S27", "S32", "S33"]
 ## Pinned TODO — return after remote connectivity is established
 
 - [ ] **Calibrate the heterogeneous study:** measure each Mac's warmed microbatch/accumulation throughput and memory; choose objective-preserving data allocation/weights, data-progress schedule, common-K or justified unequal-work policy, and a sync sweep. The [revised research](../research/three-mac-wireless-federation.md) is proposed; no 1/2/4 ratio or K is finalized. The user explicitly deferred this work.
-- [x] **Validate the three physical Macs (GPU pilot):** 2026-11-24 Flower/Tailscale GPU cohort completed three rounds with 0 failures ([report](../experiments/2026-11-24-three-mac-gpu-federation.md)). 2026-11-28: packed int8 systems test passed with per-client timing and a direct Tailscale path on every round ([report](../experiments/2026-11-28-three-mac-int8-federation.md)). Remaining: the 100-round run with held-out perplexity, M1 memory without checkpointing over a long run, GPU+ANE preflight on Pro and M1, failed/retried-round evidence. No separate coordinator host.
-- [ ] **Training optimizations before the three-epoch run:** packed 512-token steps, compiled GPU step, int8 wire with error feedback, K = 32, and checkpoint pruning are in `macreduce federation` with CPU tests. They have not been run on the three Macs. Remaining from the [strategy](../research/training-optimization-strategy.md): Pro/M1 step benches, outer momentum, FFA-LoRA, time-budgeted rounds. Offline codec/step measurements: [2026-11-27](../../evidence/training-optimization-2026-11-27/README.md).
+- [x] **Validate the three physical Macs (GPU pilot):** 2026-11-24 Flower/Tailscale GPU cohort completed three rounds with 0 failures ([report](../experiments/2026-11-24-three-mac-gpu-federation.md)). 2026-11-28: packed int8 systems test ([report](../experiments/2026-11-28-three-mac-int8-federation.md)). 2026-11-29: 4,096-line 25×32 packed run with held-out eval ([report](../experiments/2026-11-29-three-mac-4096-federation.md)). Remaining: `--data-size 12288`, M1 worker.json memory/energy copy, GPU+ANE preflight on Pro and M1, failed/retried-round evidence. No separate coordinator host.
+- [x] **Training optimizations before the three-epoch run:** packed 512-token steps, compiled GPU step (M4s), int8 wire with error feedback, K = 32, and checkpoint pruning ran on the three Macs for 25 rounds. Remaining from the [strategy](../research/training-optimization-strategy.md): token-matched packed control, outer momentum, FFA-LoRA, time-budgeted rounds. Offline codec/step measurements: [2026-11-27](../../evidence/training-optimization-2026-11-27/README.md).
 - [ ] **Implement and verify standalone ANE Qwen3 training:** six-client split orchestration exists, but actual split execution must fail closed until this backend exists; combined GPU+ANE is not a substitute.
-- [ ] **Complete the scientific experiment runner:** exact three-epoch/tail schedule, full validation/test, matched centralized gradient control and time-to-quality accounting. The current remote config is a fixed-round connectivity pilot.
+- [ ] **Complete the scientific experiment runner:** 4,096-line GPU FedAvg and an equal-step packed single-Mac control are measured (test ppl 25.10 vs 24.37). Remaining: token-matched packed control, all-reduce cell, `--data-size 12288`, and calibrated heterogeneous scheduling.
 - [ ] **Maintain the Flower boundary:** migrate the pinned compatibility client/server lifecycle to a supported architecture that preserves resident trainers and durable state; keep auth/cohort/replay tests when upgrading.
 
 ## Earlier dated roadmap

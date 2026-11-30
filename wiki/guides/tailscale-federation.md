@@ -2,7 +2,7 @@
 title: "Run three-Mac federation over Tailscale with Flower"
 type: implementation
 status: active
-updated: 2026-11-28
+updated: 2026-11-30
 sources: ["S166", "S175", "S181", "S182", "S183"]
 ---
 
@@ -10,7 +10,7 @@ sources: ["S166", "S175", "S181", "S182", "S183"]
 
 The M4 Air 24 GB runs a CPU NumPy coordinator **and a separate local training process**. The M4 Pro 16 GB and M1 Air run one training process each. No AWS instance or fourth machine is used. Tailscale provides the encrypted network; Flower 1.43.0 provides gRPC dispatch/array transport. MacReduce supplies the trainer, signed logical identities, fixed-cohort reduction and persistent recovery state. Config `coordinator: m4-air` records this host; it is a machine label, not a Tailscale hostname.
 
-**Scope:** this is an explicit fixed-round remote path, not the finalized proposal experiment. The [hardware batch/accumulation, data allocation, and synchronization calibration is still a TODO](../project/roadmap.md). `configs/federation.yaml` runs 32 packed local steps per round, 25 rounds on 4,096 lines or 80 on 12,288 (about three epochs each) with int8 deltas, error feedback, the reference warmup + cosine schedule, bfloat16 compute on the M4s, and float16 compute on the M1 (LoRA and AdamW float32 everywhere). The [2026-11-28 three-round test](../experiments/2026-11-28-three-mac-int8-federation.md) passed on all three Macs. The 100-round run has not been done; it claims no perplexity or speedup yet.
+**Scope:** this is an explicit fixed-round remote path, not the finalized proposal experiment. The [hardware batch/accumulation, data allocation, and synchronization calibration is still a TODO](../project/roadmap.md). `configs/federation.yaml` runs 32 packed local steps per round, 25 rounds on 4,096 lines or 80 on 12,288 (about three epochs each) with int8 deltas, error feedback, the reference warmup + cosine schedule, bfloat16 compute on the M4s, and float16 compute on the M1 (LoRA and AdamW float32 everywhere). The [2026-11-28 three-round test](../experiments/2026-11-28-three-mac-int8-federation.md) passed on all three Macs. The [2026-11-29 4,096-line run](../experiments/2026-11-29-three-mac-4096-federation.md) completed 25 rounds with full-split evaluation (test ppl 25.10). `--data-size 12288` has not been run.
 
 ## Backend and cohort support
 
@@ -96,7 +96,7 @@ Port 5050, not MLflow's usual 5000: on macOS, port 5000 belongs to the AirPlay R
 
 | Value | Lines | Rows per Mac | Rounds × local steps | Single-Mac baseline |
 |---|---|---|---|---|
-| `4096` (default) | first 4,096, split three ways | 266–273 | 25 × 32 = 800 | yes (test perplexity 23.30) |
+| `4096` (default) | first 4,096, split three ways | 266–273 | 25 × 32 = 800 | packed local test **24.37**; federated test **25.10**; historical unpacked GPU 23.30 |
 | `12288` | first 12,288, about 4,096 different lines per Mac | 833–863 | 80 × 32 = 2,560 | not yet |
 | `both` | `4096`, then `12288` | | | |
 
@@ -104,18 +104,14 @@ Each size writes to its own subdirectory, `<output>/data-4096/` or `<output>/dat
 
 ## Start a GPU run
 
-Start the M4 Air's coordinator first and wait for its **Flower coordinator listening** message. It bootstraps a common adapter on GPU once, then releases the base model; reduction itself is NumPy on CPU. The Air's training client is a separate terminal/process.
+Start **all three workers first**, wait until each prints `ready placement=` and `waiting for coordinator`, then start the coordinator. Workers load and compile the model without the coordinator; the coordinator's round-1 `join_s` is then only the time until those already-ready processes connect. Starting the coordinator first is what produced the 291 s round-1 "hello" on 2026-11-29 (that timer included join wait). Workers retry the Flower address for 15 minutes by default (`--reconnect-seconds`).
 
-```sh
-# M4 Air, coordinator terminal (.env: MACREDUCE_TOKEN, MACREDUCE_TRACKING_URI, MACREDUCE_FEDERATION_SERVER)
-uv run macreduce federation coordinator --mode gpu --host tailscale --data-size 4096 \
-  --output runs/federation-gpu/coordinator
-```
+The Air's training client is a separate terminal/process from the coordinator. The coordinator bootstraps a common adapter on GPU once, then releases the base model; reduction itself is NumPy on CPU.
 
 Workers only need `--client` and `--output` when `.env` points at the Air:
 
 ```sh
-# M4 Air, second terminal
+# M4 Air, worker terminal (.env: MACREDUCE_TOKEN, MACREDUCE_TRACKING_URI, MACREDUCE_FEDERATION_SERVER)
 uv run macreduce federation worker --mode gpu --data-size 4096 \
   --client m4-air-gpu --output runs/federation-gpu/m4-air-gpu
 
@@ -127,6 +123,28 @@ uv run macreduce federation worker --mode gpu --data-size 4096 \
 uv run macreduce federation worker --mode gpu --data-size 4096 \
   --client m1-air-gpu --output runs/federation-gpu/m1-air-gpu
 ```
+
+After all three are waiting, start the coordinator:
+
+```sh
+# M4 Air, coordinator terminal
+uv run macreduce federation coordinator --mode gpu --host tailscale --data-size 4096 \
+  --output runs/federation-gpu/coordinator
+```
+
+Wait for **Flower coordinator listening**.
+
+## Packed single-Mac control (no FedAvg)
+
+Same `configs/federation.yaml` recipe, one GPU process, the **union** of the 4,096 (or 12,288) lines packed as one stream, 25 × 32 = 800 steps, persistent AdamW, no Flower, no int8 wire, no averaging. Evaluation cadence matches the federated preset. Use this to separate federation from packing / K / schedule. It is **not** a three-client token-matched control (federation does 800 steps on each third of the data).
+
+```sh
+uv run macreduce federation prepare
+uv run macreduce federation local --mode gpu --data-size 4096 \
+  --client m4-air-gpu --output runs/packed-local-4096
+```
+
+On the Pro, pass `--client m4-pro-gpu`. Resume with `--resume` on the same `--output`. Optional `--tracking-uri` logs a `centralized` MLflow run. **Measured 2026-11-30** on the Air: 813 packed rows, 941 s GPU compute, full val ppl 25.20, full test **24.37** ([report](../experiments/2026-11-30-packed-local-4096.md)).
 
 A lightweight network check after the coordinator is listening (`--server` with no host uses `MACREDUCE_FEDERATION_SERVER`):
 
@@ -146,7 +164,7 @@ The coordinator writes `state.json` and immutable per-version `adapter-*.npz` fi
 
 A lost response or coordinator restart reuses the same cached delta for the same run/version/start hash. A failed local training/preparation attempt restores the previous local trainer state. A client missing optimizer history for an advanced global version is rejected rather than silently reset. This is process-restart recovery, not a claim of power-loss durability or exactly-once physical network delivery.
 
-After a coordinator failure, preserve **every** participant's directories, restart the coordinator with the original config/mode/output plus `--resume`, then restart workers with their original outputs. Do not run two processes against the same worker directory. Worker reconnect attempts are bounded; when exhausted, fix connectivity and rerun the same command. An interrupted attempt may need explicit restarts of all participants; no automatic leader election or quorum reduction is implemented.
+After a coordinator failure, preserve **every** participant's directories. Restart the workers with their original outputs (they wait up to 15 minutes), then the coordinator with `--resume`. Do not run two processes against the same worker directory. When the reconnect budget is exhausted, fix connectivity and rerun the same command. An interrupted attempt may need explicit restarts of all participants; no automatic leader election or quorum reduction is implemented.
 
 ```sh
 uv run macreduce federation coordinator --mode gpu --host tailscale --data-size 4096 \
@@ -165,12 +183,12 @@ Local files are the record; MLflow is the shared live view of the same numbers.
 | Worker run, `round/*` | every round | loss, tokens, compute, encode, checkpoint write, idle time waiting for the next round, tokens/s, peak MLX memory, update bytes, local delta norm, error-feedback residual norm, energy and joules per token over the round |
 | Worker run, `net/*` | every round | Tailscale MB received and sent since the last round (summed over peers), peers on a direct versus relayed path |
 | Worker run, `sys/*` | every 2 s (sent every 10 s) | total/GPU/CPU/ANE/DRAM power, cumulative energy, GPU active % and frequency, CPU %, SoC and GPU temperature, thermal level, DRAM bandwidth, memory and swap used, network in/out Mb/s, Wi-Fi rate, battery % and AC power. Also in the worker's `system.jsonl` |
-| Coordinator run, `round/*`, `client/*`, `progress/*` | every round | wait for the slowest client, hello, commit, commit-to-commit wall time, token-weighted loss, straggler gap, total payload, global update norm, per-client compute/loss/idle at the barrier, cumulative tokens, ETA |
+| Coordinator run, `round/*`, `client/*`, `progress/*` | every round | wait for the slowest client, join wait, hello RPC, commit, commit-to-commit wall time, token-weighted loss, straggler gap, total payload, global update norm, per-client compute/loss/idle/peak MLX bytes/process RSS at the barrier, cumulative tokens, ETA |
 | Coordinator run, `eval/*` | baseline, every `eval_every_rounds`, final | validation-subset loss and perplexity; final full validation and test loss and perplexity |
 
 Power, energy and temperature come from `mactop` and are system-wide; on the M4 Air they include the coordinator, the evaluator and the MLflow server. Without `mactop` those series are absent, not zero. At the end each run uploads its JSONL files as MLflow artifacts.
 
-The coordinator writes `rounds.jsonl` (per-client compute, encode, bytes, peak memory, dtype, Tailscale path) and `tailscale.jsonl`. A separate evaluator process on the coordinator writes `evaluations.jsonl`: a fixed seeded subset of validation batches every the preset's `eval_every_rounds`, then full validation and test after the last round (about 20 minutes on the M4 Air; the coordinator waits for it, workers may exit). Evaluation uses the single-Mac convention (mlx-lm `evaluate`, batch 8, WikiText lines), so the final test perplexity is comparable to the single-Mac curve. A crashed evaluator stops the coordinator with committed state intact; it is never skipped. gRPC/WireGuard overhead and retransmissions are unknown, not zero. All files under `runs/` are git-ignored.
+The coordinator writes `rounds.jsonl` (per-client compute, encode, bytes, **that client's** `peak_memory_bytes` and `process_maxrss_bytes`, dtype, Tailscale path) and `tailscale.jsonl`. Peak MLX bytes come from the worker process that trained, signed inside the update envelope and also sent as a Flower scalar so a copied coordinator number cannot replace them. `join_s` is time waiting for the cohort to connect; `hello_s` is only the ready RPC and FitIns pack. A separate evaluator process on the coordinator writes `evaluations.jsonl`: a fixed seeded subset of validation batches every the preset's `eval_every_rounds`, then full validation and test after the last round (about 20 minutes on the M4 Air; the coordinator waits for it, workers may exit). Evaluation uses the single-Mac convention (mlx-lm `evaluate`, batch 8, WikiText lines), so the final test perplexity is comparable to the single-Mac curve. A crashed evaluator stops the coordinator with committed state intact; it is never skipped. gRPC/WireGuard overhead and retransmissions are unknown, not zero. All files under `runs/` are git-ignored.
 
 ## Why Flower, and what remains project-owned
 

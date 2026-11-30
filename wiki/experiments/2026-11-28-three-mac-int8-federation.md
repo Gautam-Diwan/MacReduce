@@ -2,7 +2,7 @@
 title: "Three-Mac packed int8 GPU federation systems test"
 type: experiment
 status: measured
-updated: 2026-11-28
+updated: 2026-11-30
 sources: ["S166", "S181", "S182", "S183", "S184", "S185"]
 ---
 
@@ -38,7 +38,7 @@ Two earlier attempts that night failed in round 1 on the M1 (`nonfinite local up
 
 **Inferred, not measured:** a three-epoch run is about 805 packed steps per client, so about 101 rounds at K = 8, or roughly 70–90 minutes at these round times. The 2026-11-24 settings projected 31–50 hours. The non-compute time is probably not mostly network, given a direct path and 6 MB payloads.
 
-**Unknown:** held-out perplexity; heat and path behaviour over an hour; why M1 compute fell across rounds; energy.
+**Unknown at the time of this test:** held-out perplexity; heat and path behaviour over an hour; why M1 compute fell across rounds; energy. Held-out quality and hour-scale path are now in the [2026-11-29 4,096-line run](2026-11-29-three-mac-4096-federation.md); this page stays the K=8 three-round systems record.
 
 ## Interpretation and next step
 

@@ -2,13 +2,13 @@
 title: "Training optimization strategy for federated QLoRA"
 type: research
 status: proposed
-updated: 2026-11-28
+updated: 2026-11-30
 sources: ["S04", "S05", "S06", "S07", "S08", "S163", "S164", "S165", "S184", "S185", "S186"]
 ---
 
 # Training optimization strategy for federated QLoRA
 
-**Status:** proposed. The bottleneck numbers come from the [2026-11-24 three-Mac run](../experiments/2026-11-24-three-mac-gpu-federation.md) and the [2026-11-27 offline measurements](../../evidence/training-optimization-2026-11-27/README.md). Packed 512-token steps, a compiled GPU step, int8 wire with error feedback, per-Mac compute dtypes, K = 8, and checkpoint pruning are implemented in `macreduce federation` and covered by CPU tests. **Measured 2026-11-28:** they ran on the three Macs for three rounds ([report](../experiments/2026-11-28-three-mac-int8-federation.md)): rounds took 40–53 s, set by the M1 (23–37 s compute); M4 compute 5–8 s; int8 update 5.83 MB; direct Tailscale path. Perplexity under these settings is still unknown; the 100-round run with evaluation is next. Unequal local steps: [proposed research note](heterogeneous-local-steps.md).
+**Status:** proposed. The bottleneck numbers come from the [2026-11-24 three-Mac run](../experiments/2026-11-24-three-mac-gpu-federation.md) and the [2026-11-27 offline measurements](../../evidence/training-optimization-2026-11-27/README.md). Packed 512-token steps, a compiled GPU step, int8 wire with error feedback, per-Mac compute dtypes, K = 8, and checkpoint pruning are implemented in `macreduce federation` and covered by CPU tests. **Measured 2026-11-28:** they ran on the three Macs for three rounds ([report](../experiments/2026-11-28-three-mac-int8-federation.md)): rounds took 40–53 s, set by the M1 (23–37 s compute); M4 compute 5–8 s; int8 update 5.83 MB; direct Tailscale path. **Measured 2026-11-29:** 25 rounds × K=32, wall 48:59, full test ppl 25.10 ([report](../experiments/2026-11-29-three-mac-4096-federation.md)). M1 still sets the barrier (median 76 s compute). **Measured 2026-11-30:** packed single-Mac 800 steps, test ppl **24.37** ([report](../experiments/2026-11-30-packed-local-4096.md)). Unequal local steps: [proposed research note](heterogeneous-local-steps.md).
 
 Compute, aggregation, and the wire are three different precisions. They do not have to match across machines.
 
@@ -123,7 +123,7 @@ One run takes R × (slowest client's K-step compute + transfer + fixed round cos
 | Phase | Change | Gate before the next phase |
 |---|---|---|
 | 0 | Per-client timing and bytes in receipts; Tailscale path; benchmark on Pro and M1; checkpoint pruning | Round barrier decomposed into compute, transfer, and fixed cost on all three Macs |
-| 1 | Packed 512-token rows, compiled step, no M1 checkpointing, K by tokens. Rerun the single-node packed control on one Mac, about 40 minutes at the measured Air rate | The packed single-node validation perplexity is the new reference. Packing changes the sample definition, so the 23.30 test perplexity is not directly comparable |
+| 1 | Packed 512-token rows, compiled step, no M1 checkpointing, K by tokens. Single-node packed control (`macreduce federation local`) | **Measured 2026-11-30:** full val 25.20, test **24.37**. Use this, not 23.30, as the packed reference. Token-matched (2,400 steps) still open |
 | 2 | Codec layer: bf16, int8 with error feedback, int4 with error feedback, on uplink and downlink | Validation perplexity per arm against fp32 at the same K, plus bytes and wall clock |
 | 3 | Outer Nesterov versus FedAvg; FFA-LoRA versus full LoRA, each with its own controls | Same metrics; one change at a time |
 | 4 | Time-budgeted rounds with token weights; FedNova arm; split GPU and ANE clients | Straggler idle time and perplexity against uniform rounds |
@@ -133,4 +133,4 @@ One run takes R × (slowest client's K-step compute + transfer + fixed round cos
 
 ## What this does not establish
 
-No convergence result exists for any arm. Packing, larger K, compression, outer momentum, and FFA-LoRA can each change final perplexity, and the size of that change is unknown until the matched runs exist. The codec errors come from three early two-step deltas from one client. Step rates are from one M4 Air over 40 steps. None of these methods is new. The [three-Mac study](three-mac-wireless-federation.md) and [gaps ledger](gaps.md) track the remaining unknowns.
+One packed federated arm has test ppl 25.10; the equal-step packed single-Mac arm has **24.37**. They are not token-matched. Packing, larger K, compression, outer momentum, and FFA-LoRA can each change that number, and the size of each change is unknown until the matched runs exist. The codec errors come from three early two-step deltas from one client. Step rates are from one M4 Air over 40 steps. None of these methods is new. The [three-Mac study](three-mac-wireless-federation.md) and [gaps ledger](gaps.md) track the remaining unknowns.

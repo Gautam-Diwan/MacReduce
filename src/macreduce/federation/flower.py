@@ -276,6 +276,7 @@ class PersistentClient(Client):
             "round/compute_s": compute, "round/encode_s": metrics.get("encode_s"),
             "round/tokens_per_second": metrics["tokens"] / compute if compute else None,
             "round/peak_memory_gb": None if peak is None else peak / 1e9,
+            "round/process_maxrss_bytes": metrics.get("process_maxrss_bytes"),
             "round/update_bytes": metrics.get("encoded_bytes"), **extra}, step=current)
 
     def get_properties(self, ins):
@@ -327,7 +328,7 @@ class PersistentClient(Client):
                 self.backend.save(directory)
                 atomic_write(directory / "delta.npz", raw)
                 np.savez(directory / "residual.npz", **self.residual)
-                metrics = {**metrics, "wire": self.plan["wire"],
+                metrics = {**metrics, "client": self.name, "wire": self.plan["wire"],
                            "encoded_bytes": len(raw), "encode_s": encode_s}
                 extra = {"round/checkpoint_s": time.perf_counter() - save_started,
                          "round/delta_norm": _norm(delta),
@@ -356,6 +357,10 @@ class PersistentClient(Client):
                  f"encoded={metrics['encoded_bytes']}B{peak_s}; sending")
             self._log_round(current, metrics, getattr(self.backend, "last_steps", []), extra)
         arrays = [encoded[key] for key in form.names]
+        metrics = {**metrics, "client": self.name}
+        peak = metrics.get("peak_memory_bytes")
+        if type(peak) is not int or peak < 1:
+            raise ValueError("local trainer must report this client's peak_memory_bytes")
         response = {**request, "op": "update", "client": self.name,
                     "delta_hash": tensor_digest(form.names, arrays), "metrics": metrics}
         examples = self.spec["microbatch"] * self.spec["accumulation"] * self.plan["local_steps"]
@@ -367,7 +372,9 @@ class PersistentClient(Client):
                 self.tracker.metrics(network, step=current)
         self._sent_at = time.time()
         return FitRes(Status(Code.OK, "prepared"), ndarrays_to_parameters(arrays), examples,
-                      {"envelope": signed(response, self.token)})
+                      {"envelope": signed(response, self.token),
+                       "client": self.name,
+                       "peak_memory_bytes": float(peak)})
 
 
 class FixedCohort(FedAvg):
@@ -377,6 +384,7 @@ class FixedCohort(FedAvg):
         self.expected = {row["id"] for row in state.plan["clients"]}
         self.assignments = {}
         self._hello_s = 0.0
+        self._join_s = 0.0
         self._fit_started = None
         self._pulse = None
         self._barriers = []
@@ -426,6 +434,7 @@ class FixedCohort(FedAvg):
         losses = [(row["loss"], row["tokens"]) for row in clients.values() if row["loss"] is not None]
         values = {
             "round/barrier_s": summary["barrier_s"], "round/hello_s": summary["hello_s"],
+            "round/join_s": summary["join_s"],
             "round/commit_s": summary["commit_s"], "round/wall_s": wall,
             "round/loss_mean": sum(loss * count for loss, count in losses)
             / sum(count for _, count in losses) if losses else None,
@@ -440,6 +449,8 @@ class FixedCohort(FedAvg):
             busy = sum(row[key] or 0.0 for key in ("compute_s", "encode_s"))
             values[f"client/{name}/compute_s"] = row["compute_s"]
             values[f"client/{name}/loss"] = row["loss"]
+            values[f"client/{name}/peak_memory_bytes"] = row["peak_memory_bytes"]
+            values[f"client/{name}/process_maxrss_bytes"] = row.get("process_maxrss_bytes")
             values[f"client/{name}/barrier_idle_s"] = (summary["barrier_s"] - busy
                                                        if row["compute_s"] is not None else None)
         if "tailscale" in summary:
@@ -450,11 +461,11 @@ class FixedCohort(FedAvg):
 
     def configure_fit(self, server_round, parameters, client_manager):
         self._stop_pulse()
-        hello_started = time.perf_counter()
         timeout = self.state.plan["round_timeout"]
         need = len(self.expected)
         current, total = self.state.version + 1, self.state.plan["rounds"]
         deadline = time.monotonic() + timeout
+        join_started = time.perf_counter()
         bar = tqdm(total=need, desc=f"round {current}/{total} clients", unit="mac",
                    leave=False, dynamic_ncols=True)
         try:
@@ -470,6 +481,8 @@ class FixedCohort(FedAvg):
             bar.refresh()
         finally:
             bar.close()
+        self._join_s = time.perf_counter() - join_started
+        hello_started = time.perf_counter()
         proxies = list(client_manager.all().values())
         if len(proxies) != len(self.expected):
             raise RuntimeError("unexpected additional clients; refusing ambiguous cohort")
@@ -500,7 +513,8 @@ class FixedCohort(FedAvg):
         self._hello_s = time.perf_counter() - hello_started
         self._fit_started = time.perf_counter()
         _say(f"round {current}/{total}: dispatched {', '.join(sorted(by_name))} "
-             f"hello {_clock(self._hello_s)}; {self.state.plan['local_steps']} local steps "
+             f"join {_clock(self._join_s)} hello {_clock(self._hello_s)}; "
+             f"{self.state.plan['local_steps']} local steps "
              f"wire={self.state.plan['wire']}")
         expected = None
         if self._barriers:
@@ -528,8 +542,21 @@ class FixedCohort(FedAvg):
             tokens = response["metrics"]["tokens"]
             if type(tokens) is not int or tokens < 1:
                 raise ValueError("invalid supervised-token count")
+            metrics = dict(response["metrics"])
+            if metrics.get("client") not in (None, name) or response["client"] != name:
+                raise ValueError("update metrics are not from the assigned client")
+            peak = metrics.get("peak_memory_bytes")
+            if type(peak) is not int or peak < 1:
+                raise ValueError("missing per-client peak_memory_bytes")
+            wire_peak = result.metrics.get("peak_memory_bytes")
+            wire_client = result.metrics.get("client")
+            if wire_client not in (None, name):
+                raise ValueError("FitRes client label does not match the assigned client")
+            if wire_peak is not None and abs(float(wire_peak) - peak) > 0.5:
+                raise ValueError("FitRes peak disagrees with the signed client peak")
+            metrics["client"] = name
             delta = decode(encoded, self.state.plan["wire"], self.state.meta["schema"])
-            updates[name] = (delta, {"delta_hash": digest, "metrics": response["metrics"],
+            updates[name] = (delta, {"delta_hash": digest, "metrics": metrics,
                                     "serialized_tensor_bytes": sum(map(len, result.parameters.tensors))})
         barrier_s = 0.0 if self._fit_started is None else time.perf_counter() - self._fit_started
         commit_started = time.perf_counter()
@@ -539,7 +566,7 @@ class FixedCohort(FedAvg):
         summary = {
             "version": self.state.version,
             "committed_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-            "barrier_s": barrier_s, "hello_s": self._hello_s,
+            "barrier_s": barrier_s, "join_s": self._join_s, "hello_s": self._hello_s,
             "clients": {
                 name: {
                     "tokens": receipt["metrics"]["tokens"],
@@ -548,7 +575,8 @@ class FixedCohort(FedAvg):
                     "encode_s": receipt["metrics"].get("encode_s"),
                     "encoded_bytes": receipt["metrics"].get("encoded_bytes"),
                     "serialized_tensor_bytes": receipt["serialized_tensor_bytes"],
-                    "peak_memory_bytes": receipt["metrics"].get("peak_memory_bytes"),
+                    "peak_memory_bytes": receipt["metrics"]["peak_memory_bytes"],
+                    "process_maxrss_bytes": receipt["metrics"].get("process_maxrss_bytes"),
                     "compute_dtype": (receipt["metrics"].get("placement") or {}).get("compute_dtype"),
                 }
                 for name, (_, receipt) in updates.items()
@@ -582,7 +610,8 @@ class FixedCohort(FedAvg):
             parts.append(f"{name} compute={compute} loss={loss} tok={row['tokens']} "
                          f"wire={row['serialized_tensor_bytes']}")
         _say(f"committed global version {self.state.version}/{self.state.plan['rounds']} "
-             f"barrier={_clock(barrier_s)} hello={_clock(self._hello_s)} | "
+             f"barrier={_clock(barrier_s)} join={_clock(self._join_s)} "
+             f"hello={_clock(self._hello_s)} | "
              f"{' | '.join(parts)} | {eta}")
         if self._round_bar is not None:
             self._round_bar.set_postfix_str(f"barrier={_clock(barrier_s)} {eta}")

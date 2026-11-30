@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import math
+import resource
 import time
 from functools import partial
 from importlib.metadata import version
@@ -101,9 +102,14 @@ def mlx_to_numpy(value, mx) -> np.ndarray:
 
 
 class ResidentLoraClient:
-    def __init__(self, plan: dict, spec: dict, records: list[dict]):
-        self.plan, self.spec = plan, spec
-        self.records = [records[i] for i in shard_indices(plan, spec["id"], len(records))]
+    def __init__(self, plan: dict, spec: dict, records: list[dict], *, partition: str = "federated"):
+        if partition not in {"federated", "full"}:
+            raise ValueError("partition must be federated (IID shards) or full (all prefix lines)")
+        self.plan, self.spec, self.partition = plan, spec, partition
+        if partition == "full":
+            self.records = list(records)
+        else:
+            self.records = [records[i] for i in shard_indices(plan, spec["id"], len(records))]
         self.packed = None
         self.cursor = 0
         self.updates = 0
@@ -236,12 +242,13 @@ class ResidentLoraClient:
         self.mx.eval(loss, tokens, grads)
         return loss, grads, int(tokens)
 
-    def train_round(self, start: dict, steps: int | None = None) -> tuple[dict, dict]:
+    def train_round(self, start: dict | None, steps: int | None = None) -> tuple[dict, dict]:
         from mlx.utils import tree_map
 
         started = time.perf_counter()
         self.mx.reset_peak_memory()
-        self.load_adapter(start)
+        if start is not None:
+            self.load_adapter(start)
         tokens_total, loss_total = 0, 0.0
         steps = self.plan["local_steps"] if steps is None else steps
         self.last_steps = []
@@ -308,6 +315,9 @@ class ResidentLoraClient:
                        "optimizer_updates": self.updates, "cursor": self.cursor,
                        "compute_s": time.perf_counter() - started,
                        "peak_memory_bytes": int(self.mx.get_peak_memory()),
+                       "process_maxrss_bytes": int(
+                           resource.getrusage(resource.RUSAGE_SELF).ru_maxrss),
+                       "client": self.spec["id"],
                        "pack_sequences": self.plan["pack_sequences"],
                        "placement": self.placement()}
 

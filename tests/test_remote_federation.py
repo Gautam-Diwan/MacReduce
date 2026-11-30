@@ -88,7 +88,10 @@ class NumericalClient:
         self.calls += 1
         self.cursor += 2
         self.value = start["adapter"] + 2 * self.increment
-        return self.snapshot(), {"tokens": 4, "cursor": self.cursor, "loss": 1.0}
+        return self.snapshot(), {
+            "tokens": 4, "cursor": self.cursor, "loss": 1.0,
+            "peak_memory_bytes": 1_000_000 * self.increment,
+        }
 
     def save(self, path):
         path.mkdir(parents=True, exist_ok=True)
@@ -117,6 +120,28 @@ def jobs_for(state, clients):
     form = layout(state.meta["schema"], state.plan["wire"])
     payload = ndarrays_to_parameters([encoded[name] for name in form.names])
     return strategy, strategy.configure_fit(1, payload, manager)
+
+
+def test_join_wait_is_not_counted_as_hello(tmp_path):
+    config = plan()
+    state = RunState(tmp_path / "server", config, DATA_HASH, {"adapter": np.zeros(2, np.float32)})
+    clients = clients_for(tmp_path, config)
+    strategy = FixedCohort(state, SECRET)
+    proxies = {str(i): SimpleNamespace(
+        cid=str(i), get_properties=lambda ins, timeout, group_id, c=client: c.get_properties(ins)
+    ) for i, client in enumerate(clients)}
+
+    def wait_for(*_args, **_kwargs):
+        time.sleep(0.12)
+        return True
+
+    manager = SimpleNamespace(wait_for=wait_for, all=lambda: proxies)
+    encoded = encode(state.adapter, state.plan["wire"])
+    form = layout(state.meta["schema"], state.plan["wire"])
+    payload = ndarrays_to_parameters([encoded[name] for name in form.names])
+    strategy.configure_fit(1, payload, manager)
+    assert strategy._join_s >= 0.12
+    assert strategy._hello_s < strategy._join_s
 
 
 def test_modes_configurable_batches_and_disjoint_shards():
@@ -224,6 +249,26 @@ def test_sampler_continues_without_resetting_at_round_boundaries():
     rows = packed_rows([{"text": "aa"}, {"text": "bbbb"}], tok, 4)
     assert rows[0] == [2, 2, 1, 2, 2]
     assert all(len(row) == 5 for row in rows)
+
+
+def test_full_partition_keeps_prefix_order_and_advance_skips_fedavg(tmp_path):
+    config = plan("gpu")
+    spec = config["clients"][0]
+    records = [{"text": str(i)} for i in range(12)]
+    sharded = ResidentLoraClient(config, spec, records)
+    full = ResidentLoraClient(config, spec, records, partition="full")
+    assert full.records == records
+    assert len(sharded.records) == 4
+    with pytest.raises(ValueError, match="federated"):
+        ResidentLoraClient(config, spec, records, partition="shard")
+    state = RunState(tmp_path / "central", config, DATA_HASH, {"adapter": np.zeros(2, np.float32)})
+    state.advance({"adapter": np.ones(2, np.float32)}, {"kind": "centralized", "tokens": 16})
+    assert state.version == 1
+    np.testing.assert_array_equal(state.adapter["adapter"], [1, 1])
+    assert state.meta["kind"] == "centralized"
+    assert json.loads((tmp_path / "central" / "state.json").read_text())["receipts"]["0"]["kind"] == (
+        "centralized"
+    )
 
 
 def test_standalone_ane_fails_before_any_hardware_import():
@@ -351,7 +396,10 @@ def test_cached_result_lost_ack_and_optimizer_resume(tmp_path):
     logged = json.loads((tmp_path / "server" / "rounds.jsonl").read_text().splitlines()[0])
     assert logged["version"] == 1
     assert "barrier_s" in logged
+    assert "join_s" in logged
     assert logged["clients"]["m4-air-gpu"]["tokens"] == 4
+    peaks = {name: row["peak_memory_bytes"] for name, row in logged["clients"].items()}
+    assert peaks == {"m4-pro-gpu": 1_000_000, "m4-air-gpu": 2_000_000, "m1-air-gpu": 3_000_000}
     # Simulate all processes restarting after commit but before clients learn the result.
     resumed = RunState(tmp_path / "server", config, DATA_HASH, resume=True)
     restored = clients_for(tmp_path, config)

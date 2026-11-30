@@ -112,6 +112,14 @@ class RunState:
         atomic_write(self.root / "state.json", json.dumps(candidate, allow_nan=False).encode())
         self.meta, self.adapter = candidate, adapter
 
+    def advance(self, adapter, receipt=None):
+        """Commit this process's adapter with no FedAvg (packed single-Mac control)."""
+        merged = unpack_adapter(pack_adapter(adapter), self.meta["schema"])
+        candidate = {**self.meta, "version": self.version + 1,
+                     "kind": "centralized",
+                     "receipts": {**self.meta["receipts"], str(self.version): receipt or {}}}
+        self._publish(merged, candidate)
+
     def commit(self, updates):
         names = {row["id"] for row in self.plan["clients"]}
         if set(updates) != names:

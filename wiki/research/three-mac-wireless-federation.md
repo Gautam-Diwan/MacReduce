@@ -2,7 +2,7 @@
 title: "Three-Mac wireless federated QLoRA: recipe and networking; AWS background"
 type: research
 status: proposed
-updated: 2026-11-28
+updated: 2026-11-30
 sources: ["S162", "S163", "S164", "S165", "S166", "S167", "S168", "S169", "S170", "S171", "S172", "S173", "S174", "S175", "S176", "S177", "S178", "S179", "S180"]
 ---
 
@@ -24,7 +24,11 @@ sources: ["S162", "S163", "S164", "S165", "S166", "S167", "S168", "S169", "S170"
 
 **Measured 2026-11-24:** GPU Flower/Tailscale pilot, three rounds × two local steps, 0 failures. Not a calibrated K, not three epochs, not ANE. [Report](../experiments/2026-11-24-three-mac-gpu-federation.md).
 
-**Measured 2026-11-28:** packed int8 GPU run, three rounds × 8 steps, 0 failures. Per step: M4 Pro 0.63–0.68 s, M4 Air 0.76–0.95 s, M1 2.9–4.6 s with checkpointing. The M1 is 3–7× slower than the M4s. [Report](../experiments/2026-11-28-three-mac-int8-federation.md); unequal-K analysis in [heterogeneous local steps](heterogeneous-local-steps.md).
+**Measured 2026-11-28:** packed int8 GPU run, three rounds × 8 steps, 0 failures. Per step: M4 Pro 0.63–0.68 s, M4 Air 0.76–0.95 s, M1 2.9–4.6 s with checkpointing. The M1 is 3–7× slower than the M4s. [Report](../experiments/2026-11-28-three-mac-int8-federation.md).
+
+**Measured 2026-11-29:** 25 rounds × 32 packed steps on the first 4,096 lines, 0 failures, direct Tailscale. Full val ppl 25.83, full test 25.10. M1 typical 2.37 s/step without checkpointing (3.7× Pro). [Report](../experiments/2026-11-29-three-mac-4096-federation.md).
+
+**Measured 2026-11-30:** packed single-Mac 800 steps on the same prefix, test ppl **24.37** (equal steps, 1/3 the federated train tokens). [Report](../experiments/2026-11-30-packed-local-4096.md). Batch/sync calibration and unequal-K remain proposed ([heterogeneous local steps](heterogeneous-local-steps.md)). The 12,288-line preset is unrun.
 
 ## 1. What needs to be comparable
 

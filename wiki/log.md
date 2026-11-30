@@ -2,7 +2,7 @@
 title: "MacReduce wiki change log"
 type: log
 status: active
-updated: 2026-11-25
+updated: 2026-11-30
 sources: ["S01"]
 ---
 
@@ -493,3 +493,35 @@ Inspected scope: one M4 Air running the MLflow server, the coordinator and all t
 - **Measured:** both rounds committed (barrier about 12 s, about 10.5 s compute per worker for 4 steps while sharing one GPU), each update 5,827,584 B. All four MLflow runs FINISHED, with the three workers nested under the coordinator and 0 failed sends. Logged: `train/loss`, `train/grad_norm` and `train/learning_rate` (8 points per worker); `round/*`; `net/*`; `client/*`; the validation subset at versions 0/1/2 (ppl 44.6 → 33.1 → 28.7 on 16 lines); final full validation (28.6) and test (41.4) on the cut files; JSONL artifacts uploaded.
 - **Found and fixed:** port 5000 on macOS is the AirPlay Receiver (`403`, `Server: AirTunes`). `tracking-server` now defaults to 5050, and the guide was updated. Three concurrent mactop instances on one Mac produced no samples: only one worker got `sys/*`, and a standalone 3-instance test gave 0 bytes. `system-summary.json` used to say `running` in that case; it now says `no samples (another mactop running?)`, and the MLflow tag is updated. Tonight's layout has one worker per Mac, so one mactop per Mac.
 - **Not verified:** the real Pro and M1 workers, 32-step rounds, full-size evaluation timing inside a run, and `--data-size both` across a live phase change (covered only by the loopback unit test).
+
+## 2026-11-30 — Record the 4,096-line three-Mac packed int8 GPU run
+
+Inspected scope: gitignored `runs/federation-4096-2026-11-29/{coordinator,m4-air-gpu}/data-4096/`, MLflow artifacts for coordinator `8cd7cdec…`, Air `66e9c8c5…`, Pro `0e5b2811…`, `configs/federation.yaml` / plan in `state.json` (`implementation_sha256` `c7399197…`, run `dbb69adb-f856-49ed-9141-ce113f680347`). M1 local directory was not on this Air.
+
+- **Measured:** 25/25 rounds, 3/3 clients, 0 failures, int8 5,827,584 B, Tailscale `path=direct` every round. Wall 48:59; M1 compute 73.6%; barrier tail after M1 compute 16.0%; round-1 join 9.9%. Full val ppl 25.83 (307 batches), full test 25.10 (361 batches). Tokens 1,228,800. Air/Pro system energy ~14 W averaged over mactop windows. Pro worker artifacts were already in MLflow; Air `system.jsonl` is local-only (tracking close does not upload it).
+- **Unknown:** M1 `worker.json` peak memory and energy; M1 MLflow run never created. Coordinator peak_memory copies 2.26 GB onto the M1 receipt and is not trusted for that client.
+- **Not claimed:** 25.10 vs collaborator-reported 23.30 is not a matched packed control. Unequal-K not run. `--data-size 12288` not run.
+- Report: [wiki/experiments/2026-11-29-three-mac-4096-federation.md](experiments/2026-11-29-three-mac-4096-federation.md). Raw (hostnames redacted): [evidence/federation-4096-2026-11-29](../evidence/federation-4096-2026-11-29/README.md). Updated index, state, roadmap, 0004, Tailscale and heterogeneity guides, strategy, heterogeneous-K Stage 0, three-Mac study, gaps, experiments plan.
+
+## 2026-11-30 — Packed single-Mac control command
+
+Inspected scope: `federation/backend.py`, `state.py`, `evaluate.py`, `configs/federation.yaml`, the 2026-11-29 report.
+
+- **Implemented:** `macreduce federation local` trains one GPU client on the **full** WikiText-2 prefix (not a 1/3 shard), packed 512-token rows, 25 × 32 AdamW steps, the same warmup+cosine as the federated plan, coordinator-style evaluation, optional MLflow. No Flower, no int8, no FedAvg. `RunState.advance` writes adapter versions; `partition=full` keeps prefix order for packing. Resume restores `trainer/`.
+- **Not measured at that log time:** no 800-step GPU run of this command yet.
+
+## 2026-11-30 — Packed single-Mac 4,096-line control measured
+
+Inspected scope: `runs/packed-local-4096/data-4096/{evaluations,rounds,state}.jsonl`, compared to [evidence/federation-4096-2026-11-29](../evidence/federation-4096-2026-11-29/README.md) (same val/test `split_sha256` and `data_hash` `fc4f0c8e…`).
+
+- **Measured:** 25 × 32 steps, 813 packed rows, 409,600 tokens, 800 updates, peak mem ~2.30 GB, GPU compute 941 s. Full val ppl **25.20**, full test **24.37**. Subset monotone 61.74 → 23.70. MLflow `cbe1be53…` 54/0. Run `66aeb2b4…`.
+- **Compared:** federated test 25.10 is **+0.73** ppl at equal steps and 3× federated train tokens. Historical 23.30 remains unmatched.
+- Report: [2026-11-30-packed-local-4096](experiments/2026-11-30-packed-local-4096.md). Raw: [evidence/packed-local-4096-2026-11-30](../evidence/packed-local-4096-2026-11-30/README.md). Updated index, state, roadmap, 0004, strategy, gaps, experiments plan, three-Mac study, Tailscale guide, 2026-11-29 interpretation.
+
+## 2026-11-30 — Worker-first join and per-client peak memory
+
+Inspected scope: `federation/flower.py`, `backend.py`, `cli.py`, loopback tests, [2026-11-29 report](experiments/2026-11-29-three-mac-4096-federation.md) (291 s round-1 timer; coordinator peak 2.26 GB on all three receipts).
+
+- **Implemented:** default `--reconnect-seconds` is 900 so workers can load the model, then wait for the coordinator. `join_s` is wait-for-cohort; `hello_s` is only the ready RPC and FitIns pack. Signed update metrics include `client`, required `peak_memory_bytes`, and `process_maxrss_bytes`; the coordinator logs `client/<id>/peak_memory_bytes` and refuses a FitRes peak that disagrees with that client's envelope.
+- **Not measured:** no new three-Mac run, so the 291 s join and copied 2.26 GB M1 receipt in the 2026-11-29 folder are unchanged historical artifacts.
+- Guides: [Tailscale runbook](guides/tailscale-federation.md), README start order.

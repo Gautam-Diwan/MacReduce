@@ -31,3 +31,16 @@ def test_worker_cli_overrides_env(monkeypatch):
     args = _parse(monkeypatch, "worker", "--server", "100.64.0.1:8765",
                   "--client", "m4-air-gpu", "--output", "runs/x")
     assert args.server == "100.64.0.1:8765"
+
+
+def test_worker_reconnect_defaults_to_15_minutes(monkeypatch):
+    args = _parse(monkeypatch, "worker", "--client", "m4-air-gpu", "--output", "runs/x")
+    assert args.reconnect_seconds == 900
+
+
+def test_local_control_defaults_to_air_gpu_and_needs_output(monkeypatch):
+    args = _parse(monkeypatch, "local", "--data-size", "4096", "--output", "runs/packed-local")
+    assert args.federation_action == "local"
+    assert args.client == "m4-air-gpu"
+    assert args.output == "runs/packed-local"
+    assert args.resume is False

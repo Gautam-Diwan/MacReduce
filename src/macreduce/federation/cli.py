@@ -22,7 +22,7 @@ FEDERATION_SERVER_ENV = "MACREDUCE_FEDERATION_SERVER"
 def add_parser(sub):
     parser = sub.add_parser("federation", help="Flower-based federation over Tailscale")
     actions = parser.add_subparsers(dest="federation_action", required=True)
-    for action in ("plan", "prepare", "check", "coordinator", "worker"):
+    for action in ("plan", "prepare", "check", "coordinator", "worker", "local"):
         command = actions.add_parser(action)
         command.add_argument("--config", default="configs/federation.yaml")
         command.add_argument("--mode", choices=list(MODES))
@@ -37,9 +37,14 @@ def add_parser(sub):
             )
             command.add_argument("--client")
             command.add_argument("--execute", action="store_true", help="real model forward/backward preflight")
-        if action in {"coordinator", "worker"}:
+        if action in {"coordinator", "worker", "local"}:
             command.add_argument("--tracking-uri", default=os.environ.get("MACREDUCE_TRACKING_URI"),
                                  help="MLflow server, e.g. http://m4-air:5050 (env MACREDUCE_TRACKING_URI)")
+        if action == "local":
+            command.add_argument("--client", default="m4-air-gpu",
+                                 help="this Mac's GPU client id (dtype/compile from federation.yaml)")
+            command.add_argument("--output", required=True)
+            command.add_argument("--resume", action="store_true")
         if action == "coordinator":
             command.add_argument("--host", default="tailscale", help="tailscale, Tailscale IPv4, or loopback")
             command.add_argument("--port", type=int, default=8765)
@@ -50,7 +55,10 @@ def add_parser(sub):
                                  help=f"Tailscale HOST:PORT (env {FEDERATION_SERVER_ENV}; CLI overrides)")
             command.add_argument("--client", required=True)
             command.add_argument("--output", required=True)
-            command.add_argument("--reconnect-seconds", type=int, default=60)
+            command.add_argument(
+                "--reconnect-seconds", type=int, default=LATER_PHASE_RECONNECT_S,
+                help="wait for the coordinator after this worker is ready (default 900; start workers first)",
+            )
     server = actions.add_parser("tracking-server", help="MLflow server for all three Macs")
     server.add_argument("--host", default="tailscale", help="tailscale, Tailscale IPv4, or loopback")
     server.add_argument("--port", type=int, default=5050, help="5000 is taken by the macOS AirPlay Receiver")
@@ -206,6 +214,8 @@ def _worker(args, plan, records, secret, later):
           "first load can take a minute...", flush=True)
     backend = _backend(plan, args.client, records)
     print(f"ready placement={backend.placement()}", flush=True)
+    print(f"{args.client}: model loaded; waiting for coordinator at {args.server} "
+          f"(start the coordinator after all workers print ready)", flush=True)
     client = PersistentClient(backend, plan, args.client, data_identity(records), output, secret)
     client.tracking_uri = args.tracking_uri
     budget = max(args.reconnect_seconds, LATER_PHASE_RECONNECT_S) if later else args.reconnect_seconds
@@ -227,7 +237,21 @@ def execute(args, get_token):
     sizes = data_sizes(Path(args.config), args.data_size)
     plans = [load_plan(Path(args.config), args.mode, size) for size in sizes]
     results = []
-    if action in {"coordinator", "worker"}:
+    if action == "local":
+        from .local import run_centralized
+
+        for plan in plans:
+            if plan["mode"] != "gpu":
+                raise ValueError("the packed single-Mac control is GPU-only; refuse gpu_ane/split")
+            spec = client_spec(plan, args.client)
+            if spec["device"] != "gpu":
+                raise ValueError("--client must be a gpu identity for the centralized control")
+            output = phase_directory(args.output, plan)
+            results.append(run_centralized(
+                output, plan, spec, _records(args, plan), Path(args.data),
+                resume=args.resume, tracking_uri=args.tracking_uri))
+        result = {"phases": results, "scope": results[0]["scope"]}
+    elif action in {"coordinator", "worker"}:
         for plan in plans:
             _require_combination(plan)
         secret = get_token()

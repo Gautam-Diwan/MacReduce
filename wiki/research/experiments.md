@@ -2,7 +2,7 @@
 title: "Evaluation plan and acceptance gates"
 type: experiment-plan
 status: proposed
-updated: 2026-10-25
+updated: 2026-11-30
 sources: ["S06", "S07", "S09"]
 ---
 
@@ -11,6 +11,8 @@ sources: ["S06", "S07", "S09"]
 **Scope note 2026-10-25:** this page describes the training evaluation plan from decisions 0001 and 0002. The serving benchmark for [decision 0003](../decisions/0003-build-target.md) (A-B-B-A runs, noise floor, greedy equivalence, TTFT and decode tok/s) is specified in the decision and the [roadmap](../project/roadmap.md); its measurement and failure-reporting rules below still apply.
 
 The experimental unit is a complete training run, with a fixed seed, data split, model, algorithm, and hardware/network configuration. Per-step measurements from one run are not independent training replicates. Existing loopback results are a correctness smoke test, not a scaling result.
+
+**Measured 2026-11-29 / 11-30:** one seed of packed Flower/Tailscale GPU FedAvg on 4,096 lines (test 25.10) and one equal-step packed single-Mac control (test 24.37). Stages 3–4 and a **token-matched** packed control remain unrun.
 
 ## Minimum staged matrix
 

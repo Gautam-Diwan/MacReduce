@@ -23,7 +23,7 @@ On 2026-10-24 the same M4 passed the Metal smoke check, optional MLX parity test
 
 On 2026-11-12 the default test suite passed 106 tests with eight optional skips. Three targeted hardware recovery tests passed on the local M4 Air 24 GB. The pinned Qwen3 model passed GPU and combined GPU+ANE forward/backward preflights there. Loopback transport tests covered three and six simulated clients. See the [one-Mac federation validation record](evidence/tailscale-federation-2026-11-12/README.md).
 
-On 2026-11-24 the three reported Macs completed a GPU Flower/Tailscale connectivity pilot: three rounds, two local AdamW steps, pinned Qwen3-0.6B-4bit LoRA, zero failed clients. That is not a three-epoch curve, validation perplexity, or energy result. Combined GPU+ANE and split were not run. See the [physical three-Mac record](evidence/tailscale-federation-2026-11-24/README.md). On 2026-11-28 the packed int8 config ran three rounds of eight local steps on all three Macs with 0 failures, 5.83 MB updates and a direct Tailscale path; the M1 sets the round time ([record](evidence/tailscale-federation-2026-11-28-int8/README.md)). No federated perplexity exists yet.
+On 2026-11-24 the three reported Macs completed a GPU Flower/Tailscale connectivity pilot: three rounds, two local AdamW steps, pinned Qwen3-0.6B-4bit LoRA, zero failed clients. That is not a three-epoch curve, validation perplexity, or energy result. Combined GPU+ANE and split were not run. See the [physical three-Mac record](evidence/tailscale-federation-2026-11-24/README.md). On 2026-11-28 the packed int8 config ran three rounds of eight local steps on all three Macs with 0 failures, 5.83 MB updates and a direct Tailscale path; the M1 sets the round time ([record](evidence/tailscale-federation-2026-11-28-int8/README.md)). On 2026-11-29 the 4,096-line 25×32 run finished with full test perplexity 25.10 ([report](wiki/experiments/2026-11-29-three-mac-4096-federation.md)). On 2026-11-30 a packed single-Mac equal-step control on the same prefix reached test perplexity **24.37** ([report](wiki/experiments/2026-11-30-packed-local-4096.md)).
 
 See [evidence](evidence/README.md) for measured results and [the profiling guide](docs/profiling.md) for measurement methods and limitations.
 
@@ -130,7 +130,16 @@ uv run macreduce federation prepare
 
 `prepare` downloads the pinned WikiText-2 data. Each Mac downloads and caches the pinned Qwen3-0.6B 4-bit base model on its first hardware check. Training exchanges adapter updates. It does not move the corpus or base model between Macs each round.
 
-The [default config](configs/federation.yaml) runs 32 packed local steps per round with int8 deltas, the reference warmup + cosine schedule, and microbatch 1 without gradient checkpointing on every machine. `--data-size 4096` (25 rounds, the single-Mac data), `--data-size 12288` (80 rounds, about 4,096 different lines per Mac) or `--data-size both` picks the data; each is about three epochs. The coordinator scores a validation subset every few rounds and full validation + test at the end in a separate process. With `--tracking-uri`, all three Macs send loss curves, perplexity, power, energy, thermals and bandwidth to one MLflow server (`macreduce federation tracking-server` on the M4 Air). See [decision 0004](wiki/decisions/0004-federated-run-configuration.md) and the [runbook](wiki/guides/tailscale-federation.md). Per-machine batches, data allocation, objective weights, and sync frequency remain [pinned TODOs](wiki/project/roadmap.md) for the study.
+The [default config](configs/federation.yaml) runs 32 packed local steps per round with int8 deltas, the reference warmup + cosine schedule, and microbatch 1 without gradient checkpointing on every machine. `--data-size 4096` (25 rounds, the single-Mac data), `--data-size 12288` (80 rounds, about 4,096 different lines per Mac) or `--data-size both` picks the data; each is about three epochs. The coordinator scores a validation subset every few rounds and full validation + test at the end in a separate process. With `--tracking-uri`, all three Macs send loss curves, perplexity, power, energy, thermals and bandwidth to one MLflow server (`macreduce federation tracking-server` on the M4 Air). See [decision 0004](wiki/decisions/0004-federated-run-configuration.md) and the [runbook](wiki/guides/tailscale-federation.md).
+
+To isolate FedAvg from that recipe on one GPU, use the same config with no Flower and no averaging:
+
+```sh
+uv run macreduce federation local --mode gpu --data-size 4096 \
+  --client m4-air-gpu --output runs/packed-local-4096
+```
+
+That packs the full 4,096-line prefix, runs 25 × 32 = 800 AdamW steps, and scores the same validation subset / full splits. It is not a three-Mac result. Per-machine batches, data allocation, objective weights, and sync frequency remain [pinned TODOs](wiki/project/roadmap.md) for the study.
 
 ### 3. Put the shared token in `.env` on every Mac
 
@@ -160,23 +169,14 @@ uv run macreduce federation check --mode gpu --client m1-air-gpu --execute
 
 Each check must report `forward_backward_preflight` as `passed`. Resolve failures before starting the cohort. The first check may take longer while the model downloads. A check on one Mac does not establish compatibility or memory fit on the others.
 
-### 5. Start the M4 Air's coordinator
+### 5. Start one worker on each Mac, then the coordinator
 
-In the M4 Air's first terminal, with the shared token exported:
-
-```sh
-uv run macreduce federation coordinator --mode gpu --host tailscale \
-  --output runs/federation-gpu/coordinator
-```
-
-Wait for `Flower coordinator listening`. Startup initializes a common adapter on the Air's GPU, then releases the base model. The coordinator averages updates on CPU. It waits for all three workers before training.
-
-### 6. Start one worker on each Mac
+Load the model on all three Macs **before** starting the coordinator. That overlap is what removed the ~5 minute round-1 join wait when the coordinator used to sit idle while workers compiled. Each worker retries the coordinator for 15 minutes after it prints `ready`.
 
 Replace `AIR_TAILSCALE_IP_OR_NAME` in all commands with the M4 Air's real Tailscale address or MagicDNS name. Use `HOST:8765` without an `http://` or `https://` prefix. The Air's worker uses the same address as the Pro and the M1.
 
 ```sh
-# M4 Air, second terminal
+# M4 Air, worker terminal (not the coordinator)
 uv run macreduce federation worker --mode gpu \
   --server AIR_TAILSCALE_IP_OR_NAME:8765 --client m4-air-gpu \
   --output runs/federation-gpu/m4-air-gpu
@@ -191,6 +191,15 @@ uv run macreduce federation worker --mode gpu \
   --server AIR_TAILSCALE_IP_OR_NAME:8765 --client m1-air-gpu \
   --output runs/federation-gpu/m1-air-gpu
 ```
+
+Wait until every worker prints `ready placement=` and `waiting for coordinator`. Then, on the M4 Air:
+
+```sh
+uv run macreduce federation coordinator --mode gpu --host tailscale \
+  --output runs/federation-gpu/coordinator
+```
+
+Wait for `Flower coordinator listening`. Startup initializes a common adapter on the Air's GPU, then releases the base model. The coordinator averages updates on CPU. With workers already connected, round-1 `join_s` should be near zero; `hello_s` is only the ready RPC.
 
 All three workers must join with the same mode, plan, data hash, and token. A round commits only after all expected clients succeed. Missing or failed clients stop the run rather than produce a partial average.
 
@@ -221,14 +230,14 @@ Split mode assigns separate GPU and ANE clients to each Mac. Its standalone ANE 
 
 ### Resume an interrupted run
 
-Keep the coordinator directory on the M4 Air and each worker's directory on its own Mac. After fixing the failure, restart the coordinator with the original settings and `--resume`:
+Keep the coordinator directory on the M4 Air and each worker's directory on its own Mac. After fixing the failure, restart the workers first, then the coordinator with the original settings and `--resume`:
 
 ```sh
 uv run macreduce federation coordinator --mode gpu --host tailscale \
   --output runs/federation-gpu/coordinator --resume
 ```
 
-Restart all workers with their original commands and output directories. Export the shared token again in any new terminal. Workers retain their adapter, optimizer moments, sampler position, and pending update. Do not delete a worker's state or run two processes against its directory. Reconnect attempts are bounded, so a long outage can require these manual restarts.
+Restart all workers with their original commands and output directories, then start `--resume` on the coordinator. Export the shared token again in any new terminal. Workers retain their adapter, optimizer moments, sampler position, and pending update. Do not delete a worker's state or run two processes against its directory. Reconnect attempts default to 15 minutes, so a longer outage still needs these manual restarts.
 
 For a fresh experiment or a config change, choose new output directories for every participant. The coordinator's `state.json` identifies the committed global `adapter-*.npz`. Worker checkpoints contain local recovery state. All `runs/` outputs are git-ignored.
 
@@ -331,7 +340,7 @@ Each worker samples random windows from its local corpus. The synthetic default 
 - The coordinator stores float32 checkpoints without pickle and validates the embedded model config, parameter names, shapes, dtypes, finiteness, and archive size. Updates are averaged in float64 and returned to float32.
 - Workers move checkpoints in chunks. Each artifact has a manifest, a 64 MiB size cap, and per-chunk hashes. A partial or corrupted upload is not averaged. Retrying the same update does not apply it twice.
 - Committed checkpoints and receipts survive restart. Pending updates and in-flight chunk uploads are not durable: an interrupted round restarts from its previous checkpoint. Restart the coordinator with the same settings plus `--resume`; reconnect or restart failed workers with the same IDs and settings. An orphan checkpoint written before a failed manifest commit is ignored.
-- A round timeout fails the fixed cohort; it does not switch to partial averaging. A worker's connection retries are bounded to approximately 60 seconds, so longer outages may require restarting that worker. A running coordinator serializes update validation and reduction; it is not a high-availability service.
+- A round timeout fails the fixed cohort; it does not switch to partial averaging. A worker's connection retries are bounded to 15 minutes by default (`--reconnect-seconds`), so that workers can start first and wait for the coordinator. Longer outages still need an explicit restart. A running coordinator serializes update validation and reduction; it is not a high-availability service.
 - For K=1, weighted local SGD matches the pooled-gradient update. For K>1 it is local SGD with averaging, not exact synchronous training and not DiLoCo. There is no momentum or optimizer-state merge in v0.1.
 
 ## Development layout and next milestones
