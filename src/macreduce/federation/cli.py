@@ -16,6 +16,7 @@ from .plan import MODES, bind_address, client_spec, data_identity, data_sizes, l
 
 DATA_SIZE_HELP = "data preset from the config: 4096, 12288, or both (4096 then 12288)"
 LATER_PHASE_RECONNECT_S = 900
+FEDERATION_SERVER_ENV = "MACREDUCE_FEDERATION_SERVER"
 
 
 def add_parser(sub):
@@ -30,7 +31,10 @@ def add_parser(sub):
         if action in {"plan", "check"}:
             command.add_argument("--output")
         if action == "check":
-            command.add_argument("--server", help="optional TCP reachability check, HOST:PORT")
+            command.add_argument(
+                "--server", nargs="?", const=os.environ.get(FEDERATION_SERVER_ENV), default=None,
+                help=f"optional TCP check (pass --server to use {FEDERATION_SERVER_ENV}, or HOST:PORT)",
+            )
             command.add_argument("--client")
             command.add_argument("--execute", action="store_true", help="real model forward/backward preflight")
         if action in {"coordinator", "worker"}:
@@ -42,7 +46,8 @@ def add_parser(sub):
             command.add_argument("--output", required=True)
             command.add_argument("--resume", action="store_true")
         if action == "worker":
-            command.add_argument("--server", required=True, help="Tailscale HOST:PORT (gRPC, no URL scheme)")
+            command.add_argument("--server", default=os.environ.get(FEDERATION_SERVER_ENV),
+                                 help=f"Tailscale HOST:PORT (env {FEDERATION_SERVER_ENV}; CLI overrides)")
             command.add_argument("--client", required=True)
             command.add_argument("--output", required=True)
             command.add_argument("--reconnect-seconds", type=int, default=60)
@@ -84,7 +89,12 @@ def _address(value):
     if not host or not 1 <= int(port) <= 65535:
         raise ValueError("invalid server address")
     # Plain gRPC is restricted to the encrypted tailnet or a loopback SSH tunnel.
-    resolved = socket.getaddrinfo(host, int(port), family=socket.AF_INET, type=socket.SOCK_STREAM)
+    try:
+        resolved = socket.getaddrinfo(host, int(port), family=socket.AF_INET, type=socket.SOCK_STREAM)
+    except socket.gaierror as exc:
+        msg = (f"cannot resolve {host!r}; use the Air's Tailscale IPv4 from `tailscale ip -4` "
+               f"on the Air, or MagicDNS from `tailscale status`")
+        raise ValueError(msg) from exc
     for result in resolved:
         bind_address(result[4][0])
     return host, int(port)
@@ -226,6 +236,9 @@ def execute(args, get_token):
         if importlib.util.find_spec("flwr") is None:
             raise RuntimeError("install the federation extra: uv sync --extra federation")
         if action == "worker":
+            if not args.server:
+                msg = f"worker requires --server HOST:PORT or {FEDERATION_SERVER_ENV} in .env"
+                raise ValueError(msg)
             _address(args.server)
             if not 1 <= args.reconnect_seconds <= 86400:
                 raise ValueError("reconnect-seconds must be between 1 and 86400")
@@ -267,8 +280,13 @@ def execute(args, get_token):
                 row = {"plan": plan, "network": "not checked", "backend": "not executed"}
                 if args.server:
                     host, port = _address(args.server)
-                    with socket.create_connection((host, port), timeout=5):
-                        row["network"] = "TCP reachable; authenticated identity checked when worker joins"
+                    try:
+                        with socket.create_connection((host, port), timeout=5):
+                            row["network"] = "TCP reachable; authenticated identity checked when worker joins"
+                    except OSError as exc:
+                        msg = (f"{host}:{port} refused the connection; start the coordinator first, "
+                               "or omit --server for a local GPU preflight")
+                        raise OSError(msg) from exc
                 if args.execute:
                     if not args.client:
                         raise ValueError("--execute preflight requires --client")

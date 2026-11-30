@@ -1,0 +1,33 @@
+"""CLI defaults for coordinator address; no network or GPU."""
+
+import argparse
+
+from macreduce.federation.cli import add_parser
+
+
+def _parse(monkeypatch, *argv, server="gautams-macbook-air-1:8765"):
+    monkeypatch.setenv("MACREDUCE_FEDERATION_SERVER", server)
+    parser = argparse.ArgumentParser()
+    add_parser(parser.add_subparsers(dest="command", required=True))
+    return parser.parse_args(("federation", *argv))
+
+
+def test_check_execute_skips_tcp_even_when_env_has_server(monkeypatch):
+    args = _parse(monkeypatch, "check", "--mode", "gpu", "--execute", "--client", "m4-air-gpu")
+    assert args.server is None
+
+
+def test_check_bare_server_uses_env(monkeypatch):
+    args = _parse(monkeypatch, "check", "--mode", "gpu", "--server")
+    assert args.server == "gautams-macbook-air-1:8765"
+
+
+def test_worker_server_defaults_from_env(monkeypatch):
+    args = _parse(monkeypatch, "worker", "--client", "m4-air-gpu", "--output", "runs/x")
+    assert args.server == "gautams-macbook-air-1:8765"
+
+
+def test_worker_cli_overrides_env(monkeypatch):
+    args = _parse(monkeypatch, "worker", "--server", "100.64.0.1:8765",
+                  "--client", "m4-air-gpu", "--output", "runs/x")
+    assert args.server == "100.64.0.1:8765"
