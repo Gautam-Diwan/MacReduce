@@ -5,21 +5,31 @@ import pytest
 
 from macreduce.ane.stack import (
     _BACKWARD_PEAKS,
+    _FACTORS,
+    _ane_layer_count,
     _attention_mask,
     _bucket_lengths,
     _candidate_scales,
+    _default_buckets,
     _host,
+    _LayerStats,
     _lora_leaves,
     _loss_scale,
     _mask_for,
     _pick_bucket,
-    _widths,
 )
 
+_MLX = pytest.mark.skipif(os.environ.get("MACREDUCE_TEST_MLX") != "1", reason="MLX test is opt-in")
 
-def test_suffix_widths_leave_a_gpu_prefix_on_qwen():
-    assert _widths(28) == [1]
-    assert _widths(1) == [1]
+
+def test_layer_count_must_fit_the_model():
+    assert _ane_layer_count(28, 1) == 1
+    assert _ane_layer_count(28, 28) == 28
+    for bad in (0, -1, 29):
+        with pytest.raises(ValueError, match="between 1 and 28"):
+            _ane_layer_count(28, bad)
+    with pytest.raises(ValueError, match="no decoder blocks"):
+        _ane_layer_count(0, 1)
 
 
 def test_bucket_lengths_end_at_the_context_length():
@@ -27,6 +37,16 @@ def test_bucket_lengths_end_at_the_context_length():
     assert _bucket_lengths(256) == [64, 128, 256]
     assert _bucket_lengths(100) == [64, 100]
     assert _bucket_lengths(16) == [16]
+    assert _bucket_lengths(512, ()) == [512]
+    assert _bucket_lengths(512, (128, 1024)) == [128, 512]
+    with pytest.raises(ValueError, match="positive"):
+        _bucket_lengths(512, (0,))
+
+
+def test_more_than_one_block_compiles_only_the_context_by_default():
+    assert _default_buckets(1) == (64, 128, 256)
+    assert _default_buckets(2) == ()
+    assert _default_buckets(28) == ()
 
 
 def test_a_row_takes_the_smallest_bucket_that_holds_it():
@@ -47,6 +67,29 @@ def test_shared_mask_matches_and_cannot_be_modified():
     assert not mask.flags.writeable
 
 
+def test_layer_stats_leave_unobserved_values_empty():
+    stats = _LayerStats(5)
+    empty = stats.as_dict()
+    for name in ("compile_seconds", "output_peak", "cotangent_peak", "hidden_grad_norm", "lora_grad_norms"):
+        assert empty[name] is None
+    assert empty["backward_peaks"] == {}
+    stats.note_forward(np.array([[1.0, -3.0]], np.float32))
+    stats.note_backward(0.25, 1, np.array([0.5, -2.0], np.float32))
+    stats.note_backward(1.0, 0, np.array([0.1], np.float32))
+    stats.note_gradients(np.full((1, 2, 2), 0.5, np.float32), [np.full((2, 1), 3.0, np.float32) for _ in _FACTORS])
+    report = stats.as_dict()
+    assert report["layer"] == 5
+    assert report["forward_rows"] == 1
+    assert report["backward_rows"] == 2
+    assert report["output_peak"] == 3.0
+    assert report["cotangent_peak"] == 2.0
+    assert report["backward_peaks"] == {"0.25": 1, "1.0": 1}
+    assert report["backward_retries"] == 1
+    assert report["hidden_grad_norm"] == pytest.approx(1.0)
+    assert list(report["lora_grad_norms"]) == list(_FACTORS)
+    assert report["lora_grad_norms"]["q_proj.lora_a"] == pytest.approx(np.sqrt(18.0))
+
+
 def test_loss_scale_lifts_a_small_cotangent_to_unit_peak():
     small = np.array([1e-3, -2e-4], np.float32)
     assert _loss_scale(small) == pytest.approx(1000.0, rel=1e-3)
@@ -65,7 +108,7 @@ def test_attention_mask_is_causal_and_hides_padding():
     assert np.all(mask[:, 4:] < -100)
 
 
-@pytest.mark.skipif(os.environ.get("MACREDUCE_TEST_MLX") != "1", reason="MLX test is opt-in")
+@_MLX
 def test_suffix_matches_mlx_on_one_block():
     import mlx.core as mx
 
@@ -80,7 +123,7 @@ def test_suffix_matches_mlx_on_one_block():
     _assert_output_gradient(engine, tokens)
 
 
-@pytest.mark.skipif(os.environ.get("MACREDUCE_TEST_MLX") != "1", reason="MLX test is opt-in")
+@_MLX
 def test_short_bucket_matches_the_full_length_program(monkeypatch):
     """Padding a row to a shorter bucket must not change its output or its gradients."""
     import mlx.core as mx
@@ -101,15 +144,15 @@ def test_short_bucket_matches_the_full_length_program(monkeypatch):
     outputs = {}
     gradients = {}
     for size in (16, 32):
-        bucket = engine.buckets[size]
+        program = engine.buckets[size].programs[0]
         padded = np.zeros((size, engine.dim), np.float32)
         padded[:length] = hidden
         upstream = np.zeros((size, engine.dim), np.float32)
         upstream[:length] = cotangent
         mask = ane_stack._attention_mask(length, size)
-        produced = np.asarray(bucket.forward(padded, mask, *factors), dtype=np.float32)
+        produced = np.asarray(program.forward(padded, mask, *factors), dtype=np.float32)
         outputs[size] = produced.reshape(size, engine.dim)[:length]
-        pieces = engine._run_backward(bucket, padded, mask, factors, upstream)
+        pieces = engine._run_backward(program, padded, mask, factors, upstream)
         gradients[size] = [pieces[0].reshape(size, engine.dim)[:length], *pieces[1:]]
     assert _cosine(outputs[16], outputs[32]) > 0.9999
     for short, full in zip(gradients[16], gradients[32], strict=True):
@@ -121,8 +164,97 @@ def test_short_bucket_matches_the_full_length_program(monkeypatch):
     assert engine.buckets[32].calls["forward"] == 0
 
 
-def _tiny_models():
-    """One-block Qwen3 pair with equal weights and nonzero LoRA factors."""
+@_MLX
+@pytest.mark.parametrize("ane_blocks", [3, 2])
+def test_every_neural_engine_block_gets_the_mlx_gradient(ane_blocks):
+    """
+    Chained per-block programs must return every block's LoRA gradient, not only the last one's.
+
+    Three blocks: all on the Neural Engine. Two: block 0 on the GPU, blocks 1-2 on the engine.
+    A gradient routed to the wrong block would have a cosine near zero against MLX float32.
+    LoRA B is 0.2 here so no factor is limited by the fp16 underflow in
+    ``test_small_lora_b_underflows_the_mlp_a_gradient_at_unit_peak``.
+    """
+    import mlx.core as mx
+    from mlx import nn
+    from mlx.utils import tree_flatten
+
+    from macreduce.ane import stack as ane_stack
+
+    model, reference, args = _tiny_models(blocks=3, lora_b=0.2)
+    placed = ane_stack.enable_ane_suffix(model, 16, layers=ane_blocks)
+    assert placed["qwen_suffix_blocks"] == ane_blocks
+    assert placed["gpu_blocks"] == 3 - ane_blocks
+    assert placed["buckets"] == [16]
+    with pytest.raises(RuntimeError, match="already compiled"):
+        ane_stack.enable_ane_suffix(model, 16, layers=1)
+    tokens = mx.random.randint(0, args.vocab_size, (1, 16))
+    weights = mx.random.normal((1, 16, args.vocab_size))
+
+    def objective(net):
+        return (net(tokens).astype(mx.float32) * weights).sum()
+
+    loss_ane, grads_ane = nn.value_and_grad(model, objective)(model)
+    loss_ref, grads_ref = nn.value_and_grad(reference, objective)(reference)
+    mx.eval(loss_ane, grads_ane, loss_ref, grads_ref)
+    assert float(loss_ane.item()) == pytest.approx(float(loss_ref.item()), rel=0.05, abs=0.5)
+    ane = dict(tree_flatten(grads_ane))
+    ref = dict(tree_flatten(grads_ref))
+    assert set(ane) == set(ref)
+    assert len(ref) == 3 * len(_FACTORS)
+    for name, value in ref.items():
+        assert _cosine(np.array(ane[name]), np.array(value)) > 0.99, name
+    stats = ane_stack.ane_stats()
+    assert stats["forward_calls"] == 1
+    assert stats["backward_calls"] == 1
+    assert [item["layer"] for item in stats["layers"]] == list(range(3 - ane_blocks, 3))
+    for item in stats["layers"]:
+        assert item["forward_rows"] == 1
+        assert item["backward_rows"] == 1
+        assert sum(item["backward_peaks"].values()) == 1
+        assert item["cotangent_peak"] is not None
+        assert list(item["lora_grad_norms"]) == list(_FACTORS)
+
+
+@_MLX
+@pytest.mark.xfail(
+    strict=True,
+    reason="known: with LoRA B near 0.02 the MLP A gradient underflows fp16 at cotangent peak 1 (Phase 2)",
+)
+def test_small_lora_b_underflows_the_mlp_a_gradient_at_unit_peak():
+    """
+    On one block, the gate and up LoRA-A gradients lose about half their norm.
+
+    Measured on the M4 Pro: cosine 0.52 (gate) and 0.40 (up) against MLX float32 at
+    peak 1. LoRA B 10x larger, or a first cotangent peak of 16 or 256, brings both
+    above 0.98, so the small ``g @ B.T`` product underflows. Remove the xfail once
+    the backward scaling is fixed.
+    """
+    import mlx.core as mx
+    from mlx import nn
+    from mlx.utils import tree_flatten
+
+    from macreduce.ane import stack as ane_stack
+
+    model, reference, args = _tiny_models(blocks=1, lora_b=0.02)
+    ane_stack.enable_ane_suffix(model, 16)
+    tokens = mx.random.randint(0, args.vocab_size, (1, 16))
+    weights = mx.random.normal((1, 16, args.vocab_size))
+
+    def objective(net):
+        return (net(tokens).astype(mx.float32) * weights).sum()
+
+    _, grads_ane = nn.value_and_grad(model, objective)(model)
+    _, grads_ref = nn.value_and_grad(reference, objective)(reference)
+    mx.eval(grads_ane, grads_ref)
+    ane = dict(tree_flatten(grads_ane))
+    ref = dict(tree_flatten(grads_ref))
+    for name in ("model.layers.0.mlp.gate_proj.lora_a", "model.layers.0.mlp.up_proj.lora_a"):
+        assert _cosine(np.array(ane[name]), np.array(ref[name])) > 0.98, name
+
+
+def _tiny_models(blocks: int = 1, lora_b: float = 0.02):
+    """A small Qwen3 pair with equal weights and nonzero LoRA factors (B drawn at ``lora_b`` scale)."""
     import mlx.core as mx
     from mlx_lm.models.qwen3 import Model, ModelArgs
     from mlx_lm.tuner.utils import linear_to_lora_layers
@@ -131,7 +263,7 @@ def _tiny_models():
     args = ModelArgs(
         model_type="qwen3",
         hidden_size=64,
-        num_hidden_layers=1,
+        num_hidden_layers=blocks,
         intermediate_size=128,
         num_attention_heads=4,
         rms_norm_eps=1e-6,
@@ -147,7 +279,7 @@ def _tiny_models():
     config = {"rank": 4, "scale": 1.0, "dropout": 0.0}
     for model in (engine, reference):
         model.freeze()
-        linear_to_lora_layers(model, 1, config)
+        linear_to_lora_layers(model, blocks, config)
     reference.update(engine.parameters())
     for layer in engine.layers:
         for proj in (
@@ -160,7 +292,7 @@ def _tiny_models():
             layer.mlp.down_proj,
         ):
             proj.linear.weight = proj.linear.weight * 0.05
-            proj.lora_b = mx.random.normal(proj.lora_b.shape) * 0.02
+            proj.lora_b = mx.random.normal(proj.lora_b.shape) * lora_b
     reference.update(engine.parameters())
     return engine, reference, args
 
@@ -172,24 +304,25 @@ def _assert_output_gradient(model, tokens) -> None:
     engine = ane_stack._ENGINE
     length = tokens.shape[1]
     bucket = engine.bucket_for(length)
+    program = bucket.programs[0]
     hidden = np.zeros((bucket.length, engine.dim), np.float32)
     hidden[:length] = _host(model.model.embed_tokens(tokens))[0]
     factors = [_host(value) for value in _lora_leaves(model.layers)]
     mask = _attention_mask(length, bucket.length)
-    base = np.asarray(bucket.forward(hidden, mask, *factors), dtype=np.float64)
+    base = np.asarray(program.forward(hidden, mask, *factors), dtype=np.float64)
     base = base.reshape(bucket.length, engine.dim)[:length]
     index = 7
     step = 1e-2
     trial = [value.copy() for value in factors]
     trial[index] = trial[index] + step
-    moved = np.asarray(bucket.forward(hidden, mask, *trial), dtype=np.float64)
+    moved = np.asarray(program.forward(hidden, mask, *trial), dtype=np.float64)
     moved = moved.reshape(bucket.length, engine.dim)[:length]
     cotangent = np.ones_like(base)
     finite = float(np.sum((moved - base) / step * cotangent))
     upstream = np.zeros((bucket.length, engine.dim), np.float32)
     upstream[:length] = cotangent
-    values = bucket.backward(*engine._backward_feed(bucket, hidden, mask, factors, upstream))
-    pieces = [np.asarray(values[name], dtype=np.float64) for _, name in bucket.backward.output_ports]
+    values = program.backward(*engine._backward_feed(program, hidden, mask, factors, upstream))
+    pieces = [np.asarray(values[name], dtype=np.float64) for _, name in program.backward.output_ports]
     analytic = float(np.sum(pieces[1 + index]))
     assert abs(finite) > 1e-3
     assert abs(analytic - finite) / abs(finite) < 0.25
