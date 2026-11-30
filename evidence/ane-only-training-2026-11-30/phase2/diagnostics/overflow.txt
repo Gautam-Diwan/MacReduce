@@ -1,0 +1,8 @@
+/Users/edmund/Desktop/MacReduce/note/phase1-data/diagnostics/overflow.py:25: DispatchFloorWarning: aneforge.compile: dispatch-floor-bound program (predicted ~63us, ~all of it the fixed per-call cost). Every ANE call pays a fixed dispatch + firmware round-trip (~0.2 ms on M1) regardless of how small the work is, and dispatch is single-in-flight (threads/concurrency do NOT amortize it). To amortize, do more work per call: increase batch N (per-sample cost falls ~linearly toward the compute rate) or chain more ops into one program (share_buffer keeps state resident). Silence: filter aneforge.DispatchFloorWarning.
+  fwd = af.compile(out)
+peak    fwd_cos    bwd_cos    |dx_ane|/|dx_ref|  finite
+None    1.000000  1.000000        1.0001      True
+200.0   1.000000  1.000000        1.0010      True
+300.0   1.000000  1.000000        1.0008      True
+1000.0  1.000000  1.000000        0.9999      True
+5800.0  1.000000  1.000000        0.9998      True

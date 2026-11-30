@@ -29,6 +29,7 @@ This wiki contains maintained synthesis, not a claim that every linked source ha
 - [Three-Mac packed int8 GPU federation, 4,096 lines, 25 rounds, 2026-11-29](experiments/2026-11-29-three-mac-4096-federation.md)
 - [Three-Mac packed int8 GPU federation systems test, 2026-11-28](experiments/2026-11-28-three-mac-int8-federation.md)
 - [Three-Mac GPU Flower/Tailscale connectivity pilot, 2026-11-24](experiments/2026-11-24-three-mac-gpu-federation.md)
+- [All 28 Qwen3 blocks on the Neural Engine: backprop correctness, 2026-11-30](experiments/2026-11-30-ane-only-backprop.md)
 
 - [M1 Air int8 worker records, 2026-11-28](../evidence/tailscale-federation-2026-11-28-m1-int8/README.md) — worker receipts and earlier failure excerpts; coordinator commits unverified.
 

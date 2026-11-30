@@ -1,0 +1,47 @@
+Fetching 9 files:   0%|          | 0/9 [00:00<?, ?it/s]Fetching 9 files: 100%|██████████| 9/9 [00:00<00:00, 1831.57it/s]
+compiling neural engine stack: 28 blocks 0-27, sequences 512
+neural engine block forward 9.2 ms
+neural engine backward peak 64.0 (block 27)
+neural engine block backward 29.1 ms
+neural engine backward peak 64.0 (block 20)
+neural engine backward peak 64.0 (block 17)
+neural engine backward peak 64.0 (block 23)
+ane step 10: mean loss 3.9544, 0.75 s/step
+neural engine backward peak 64.0 (block 26)
+ane step 20: mean loss 3.6159, 0.72 s/step
+neural engine backward peak 64.0 (block 21)
+neural engine backward peak 64.0 (block 25)
+ane step 30: mean loss 3.2594, 0.71 s/step
+neural engine backward peak 64.0 (block 19)
+ane step 40: mean loss 3.3665, 0.74 s/step
+ane step 50: mean loss 3.2176, 0.76 s/step
+neural engine backward peak 16.0 (block 27)
+neural engine backward peak 64.0 (block 24)
+neural engine backward peak 64.0 (block 22)
+ane step 60: mean loss 3.2636, 0.81 s/step
+ane step 70: mean loss 2.9237, 0.74 s/step
+ane step 80: mean loss 3.2699, 0.74 s/step
+ane step 90: mean loss 3.2219, 0.74 s/step
+ane step 100: mean loss 3.4267, 0.81 s/step
+neural engine backward peak 64.0 (block 16)
+ane step 110: mean loss 2.9780, 0.84 s/step
+ane step 120: mean loss 2.9028, 0.82 s/step
+ane step 130: mean loss 3.1850, 0.86 s/step
+ane step 140: mean loss 2.9825, 0.85 s/step
+ane step 150: mean loss 3.0090, 0.78 s/step
+ane step 160: mean loss 3.0709, 0.80 s/step
+ane step 170: mean loss 3.2615, 0.84 s/step
+ane step 180: mean loss 2.9676, 0.85 s/step
+ane step 190: mean loss 2.7282, 0.83 s/step
+ane step 200: mean loss 3.2299, 0.82 s/step
+ane step 210: mean loss 3.0413, 0.83 s/step
+ane step 220: mean loss 2.9136, 0.82 s/step
+ane step 230: mean loss 3.0811, 0.84 s/step
+ane step 240: mean loss 2.4696, 0.87 s/step
+ane step 250: mean loss 2.6140, 0.79 s/step
+ane step 260: mean loss 2.8443, 0.76 s/step
+ane step 270: mean loss 3.0434, 0.76 s/step
+ane step 280: mean loss 2.8183, 0.76 s/step
+ane step 290: mean loss 2.9884, 0.76 s/step
+ane step 300: mean loss 2.9973, 0.81 s/step
+ane: val loss 3.2770 -> 2.5973; wrote note/ane-only-phase2-data/criterion2_ane.json

@@ -1,0 +1,9 @@
+python loop calls layer 0
+forward 0: input sum 10.1379
+python loop calls layer 1
+forward 1: input sum -2.6842
+vjp 1: primal input sum -2.6842, cotangent dtype mlx.core.float32
+vjp 0: primal input sum 10.1379, cotangent dtype mlx.core.float32
+value_and_grad returned
+layer 0 weight grad max |custom - mlx| = 2.98e-07
+layer 1 weight grad max |custom - mlx| = 2.38e-07

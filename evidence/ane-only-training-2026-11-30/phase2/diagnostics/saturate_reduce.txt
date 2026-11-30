@@ -1,0 +1,5 @@
+add 40000+40000 -> inf
+row of     10: sum true     10240 ane    10240.0  | mean true     10 ane 10.0
+row of     50: sum true     51200 ane    51200.0  | mean true     50 ane 50.0
+row of    100: sum true    102400 ane        inf  | mean true    100 ane 100.0
+row of   1000: sum true   1024000 ane        inf  | mean true   1000 ane 1000.0

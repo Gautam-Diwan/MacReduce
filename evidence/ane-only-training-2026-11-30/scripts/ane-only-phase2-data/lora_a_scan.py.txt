@@ -1,0 +1,165 @@
+"""Phase 2, step 1: does a higher first cotangent peak fix the LoRA-A underflow on the real model, and what does it cost?
+
+All 28 Qwen3-0.6B blocks on the Neural Engine. For each training state and packed 512-token row, every LoRA
+gradient is compared with an MLX float32 reference (non-quantized parameters cast to float32; the 4-bit base is
+dequantized in float32). The backward ladder is swept by patching backprop.BACKWARD_PEAKS at run time; the repo
+is not changed. Retries (overflow -> next smaller peak) come from the per-block telemetry.
+
+    uv run python -I note/ane-only-phase2-data/lora_a_scan.py --out note/ane-only-phase2-data/scan.json
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+
+import mlx.core as mx
+import mlx.nn as nn
+import mlx.optimizers as optim
+import numpy as np
+from mlx.utils import tree_flatten, tree_map
+from mlx_lm.tuner.trainer import default_loss
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "phase1-data"))
+import phase1_check as C  # noqa: E402
+
+from macreduce.ane import backprop, stack  # noqa: E402
+
+HERE = Path(__file__).resolve().parent
+LADDERS = {
+    "1": (1.0, 0.25, 0.0625, 0.015625),
+    "4": (4.0, 1.0, 0.25, 0.0625, 0.015625),
+    "16": (16.0, 4.0, 1.0, 0.25, 0.0625, 0.015625),
+    "64": (64.0, 16.0, 4.0, 1.0, 0.25, 0.0625, 0.015625),
+    "256": (256.0, 64.0, 16.0, 4.0, 1.0, 0.25, 0.0625, 0.015625),
+    "1024": (1024.0, 256.0, 64.0, 16.0, 4.0, 1.0, 0.25, 0.0625, 0.015625),
+}
+TRAINED = {
+    "step500": "evidence/M4_16GB/smoke_gpu_ane/2026-11-09T00-17-05/checkpoints/0000500/adapters.safetensors",
+    "step4096": "evidence/M4_16GB/gpu_ane/2026-11-10T02-03-55/checkpoints/0004096/adapters.safetensors",
+    "step12288": "evidence/M4_16GB/gpu_ane/2026-11-10T02-03-55/checkpoints/0012288/adapters.safetensors",
+}
+
+
+def early_states(tokenizer, steps=(10, 50)) -> dict[str, str]:
+    """Adapters after the first steps of the baseline warmup (1e-7 -> 1e-4 over 300 steps), trained on the GPU."""
+    paths = {f"step{n}": HERE / "early" / f"step{n:04d}.safetensors" for n in steps}
+    if all(path.exists() for path in paths.values()):
+        return {key: str(path) for key, path in paths.items()}
+    (HERE / "early").mkdir(exist_ok=True)
+    mx.random.seed(0)
+    model, _ = C.build(None)
+    optimizer = optim.AdamW(learning_rate=1e-7, weight_decay=0.01)
+    optimizer.init(model.trainable_parameters())
+    step_fn = nn.value_and_grad(model, default_loss)
+    rows = C.packed_rows(tokenizer, max(steps) + 8)[8:]  # rows 0-7 are the evaluation rows
+    for step in range(1, max(steps) + 1):
+        optimizer.learning_rate = 1e-7 + (1e-4 - 1e-7) * step / 300
+        row = rows[step - 1]
+        batch = mx.array(np.array([row], np.int32))
+        lengths = mx.array(np.array([(0, len(row))], np.int32))
+        (_loss, _n), grads = step_fn(model, batch, lengths)
+        grads, _ = optim.clip_grad_norm(grads, 1.0)
+        optimizer.update(model, grads)
+        mx.eval(model.parameters(), optimizer.state)
+        key = f"step{step}"
+        if key in paths:
+            mx.save_safetensors(str(paths[key]), dict(tree_flatten(model.trainable_parameters())))
+            print(f"saved {paths[key]}", flush=True)
+    return {key: str(path) for key, path in paths.items()}
+
+
+def float32_reference():
+    model, _ = C.build(None)
+
+    def cast(value):
+        if getattr(value, "dtype", None) in (mx.float16, mx.bfloat16):
+            return value.astype(mx.float32)
+        return value
+
+    model.update(tree_map(cast, model.parameters()))
+    mx.eval(model.parameters())
+    return model
+
+
+def gradients(model, row):
+    batch = mx.array(np.array([row], np.int32))
+    lengths = mx.array(np.array([(0, len(row))], np.int32))
+    (loss, _n), grads = nn.value_and_grad(model, default_loss)(model, batch, lengths)
+    mx.eval(loss, grads)
+    return float(loss.astype(mx.float32).item()), {
+        name: np.array(value.astype(mx.float32), dtype=np.float64) for name, value in tree_flatten(grads)
+    }
+
+
+def cosine(left, right) -> float | None:
+    a, b = left.ravel(), right.ravel()
+    denominator = np.linalg.norm(a) * np.linalg.norm(b)
+    return None if denominator == 0 else float(a @ b / denominator)
+
+
+def telemetry_counts():
+    return [(dict(item["backward_peaks"]), item["backward_retries"]) for item in stack.ane_stats()["layers"]]
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--out", required=True)
+    parser.add_argument("--rows", type=int, default=3)
+    parser.add_argument("--ladders", default=",".join(LADDERS))
+    args = parser.parse_args()
+    ladders = {key: LADDERS[key] for key in args.ladders.split(",")}
+    _, tokenizer = C.build(None)
+    states = {**early_states(tokenizer), **TRAINED}
+    rows = C.packed_rows(tokenizer, args.rows)
+    reference = float32_reference()
+    model, _ = C.build(None)
+    started = time.perf_counter()
+    stack.enable_ane_suffix(model, C.PACK, layers=len(model.layers))
+    print(f"compiled 28 blocks in {time.perf_counter() - started:.1f} s", flush=True)
+    report = {"ladders": ladders, "states": {}}
+    for state, adapter in states.items():
+        reference.load_weights(adapter, strict=False)
+        model.load_weights(adapter, strict=False)
+        mx.eval(reference.parameters(), model.parameters())
+        results = {}
+        for index, row in enumerate(rows):
+            loss_ref, grads_ref = gradients(reference, row)
+            for ladder, peaks in ladders.items():
+                backprop.BACKWARD_PEAKS = peaks
+                before = telemetry_counts()
+                loss_ane, grads_ane = gradients(model, row)
+                after = telemetry_counts()
+                retries = sum(a[1] - b[1] for a, b in zip(after, before, strict=True))
+                fallbacks = 0
+                for (peaks_after, _), (peaks_before, _) in zip(after, before, strict=True):
+                    used = {k: peaks_after.get(k, 0) - peaks_before.get(k, 0) for k in peaks_after}
+                    fallbacks += sum(v for k, v in used.items() if float(k) != peaks[0])
+                factors = {}
+                for name, value in grads_ref.items():
+                    factors[name] = {
+                        "cos": cosine(grads_ane[name], value),
+                        "norm_ratio": float(np.linalg.norm(grads_ane[name]) / (np.linalg.norm(value) + 1e-300)),
+                        "ref_norm": float(np.linalg.norm(value)),
+                    }
+                results.setdefault(ladder, []).append({
+                    "row": index, "loss_ref": loss_ref, "loss_ane": loss_ane,
+                    "retries": retries, "blocks_below_first_peak": fallbacks, "factors": factors,
+                })
+                cos = [f["cos"] for f in factors.values() if f["cos"] is not None]
+                a_cos = [f["cos"] for n, f in factors.items() if n.endswith("lora_a") and f["cos"] is not None]
+                print(f"{state:9s} row {index} ladder {ladder:>4}: min cos {min(cos):.4f}, "
+                      f"A min {min(a_cos) if a_cos else float('nan'):.4f} median {np.median(a_cos) if a_cos else float('nan'):.4f}, "
+                      f"<0.99: {sum(c < 0.99 for c in cos)}/{len(cos)}, retries {retries}, "
+                      f"blocks below first peak {fallbacks}, loss {loss_ane:.4f} vs {loss_ref:.4f}", flush=True)
+        report["states"][state] = {"adapter": adapter, "results": results}
+        Path(args.out).write_text(json.dumps(report))
+    backprop.BACKWARD_PEAKS = LADDERS["1"]
+    print(f"wrote {args.out}")
+
+
+if __name__ == "__main__":
+    main()

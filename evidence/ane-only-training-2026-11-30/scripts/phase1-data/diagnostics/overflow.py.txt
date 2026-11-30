@@ -1,0 +1,45 @@
+"""Does aneforge's rms_norm backward (x.square().mean() in fp16) break on large activations?"""
+import numpy as np
+import aneforge as af
+from aneforge.autograd import backward_from
+from aneforge._compile import compile_multi
+
+D, EPS = 1024, 1e-6
+rng = np.random.default_rng(0)
+gamma = (1 + 0.1 * rng.standard_normal(D)).astype(np.float32)
+rows = rng.standard_normal((5, D)).astype(np.float32)
+peaks = [None, 200.0, 300.0, 1000.0, 5800.0]
+for i, p in enumerate(peaks):
+    if p is not None:
+        rows[i, 7] = p          # one "massive activation" channel, as in Qwen layer 2+
+g = rng.standard_normal((5, D)).astype(np.float32)
+
+def reference(x, g):
+    x = x.astype(np.float64); g = g.astype(np.float64)
+    rinv = 1.0 / np.sqrt((x * x).mean(-1, keepdims=True) + EPS)
+    n = x * rinv; gn = g * gamma
+    return n * gamma, rinv * (gn - n * (gn * n).mean(-1, keepdims=True))
+
+x = af.input((5, D)); up = af.input((5, D))
+out = x.rms_norm(gamma, EPS)
+fwd = af.compile(out)
+grads = backward_from(up, out, [x], stop=[x])
+bwd = compile_multi([grads[x]])
+feed = []
+for t in bwd.input_tensors:
+    if t is x: feed.append(rows)
+    elif t is up: feed.append(g)
+    else: feed.append(np.asarray(t.attrs["value"], np.float32).reshape(t.shape))
+y_ane = np.asarray(fwd(rows), np.float32).reshape(5, D)
+vals = bwd(*feed)
+dx_ane = np.asarray(vals[bwd.output_ports[0][1]], np.float32).reshape(5, D)
+y_ref, dx_ref = reference(rows, g)
+
+def cos(a, b):
+    a = a.ravel().astype(np.float64); b = b.ravel().astype(np.float64)
+    return float(a @ b / (np.linalg.norm(a) * np.linalg.norm(b) + 1e-30))
+
+print("peak    fwd_cos    bwd_cos    |dx_ane|/|dx_ref|  finite")
+for i, p in enumerate(peaks):
+    ratio = np.linalg.norm(dx_ane[i]) / np.linalg.norm(dx_ref[i])
+    print(f"{str(p):6s}  {cos(y_ane[i], y_ref[i]):.6f}  {cos(dx_ane[i], dx_ref[i]):.6f}  {ratio:12.4f}      {np.isfinite(dx_ane[i]).all()}")

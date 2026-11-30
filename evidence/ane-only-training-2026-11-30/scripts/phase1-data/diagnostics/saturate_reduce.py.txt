@@ -1,0 +1,21 @@
+"""Overflow behavior of add / reduce_sum / reduce_mean on this ANE: inf, saturation, or fp32 accumulation?"""
+import warnings
+import numpy as np
+import aneforge as af
+warnings.filterwarnings("ignore")
+
+D = 1024
+vals = np.array([10.0, 50.0, 100.0, 1000.0], np.float32)          # row sums 10240 .. 1,024,000
+x_np = np.repeat(vals[:, None], D, axis=1).astype(np.float32)
+x = af.input((len(vals), D))
+add_prog = af.compile(x + x)                                         # 2*1000 fits, tests nothing large
+big = af.input((2, D))
+add_big = af.compile(big + big)                                      # 40000+40000 = 80000
+sum_prog = af.compile(x.sum((1,)))
+mean_prog = af.compile(x.mean((1,)))
+b_np = np.full((2, D), 40000.0, np.float32)
+print("add 40000+40000 ->", np.asarray(add_big(b_np)).reshape(2, D)[0, 0])
+s = np.asarray(sum_prog(x_np), np.float32).reshape(-1)
+m = np.asarray(mean_prog(x_np), np.float32).reshape(-1)
+for v, a, b in zip(vals, s, m):
+    print(f"row of {v:>6.0f}: sum true {v*D:>9.0f} ane {a:>10}  | mean true {v:>6.0f} ane {b}")

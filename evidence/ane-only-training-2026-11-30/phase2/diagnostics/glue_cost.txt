@@ -1,0 +1,5 @@
+MLX -> numpy (upstream)             0.085 ms per block per row
+scale in (peak + multiply)          0.209 ms per block per row
+unscale 15 outputs + inf check      0.198 ms per block per row
+accumulate 14 LoRA grads            0.037 ms per block per row
+numpy -> MLX (15 arrays)            0.140 ms per block per row

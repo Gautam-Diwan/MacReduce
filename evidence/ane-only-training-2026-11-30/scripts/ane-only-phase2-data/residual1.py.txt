@@ -1,0 +1,174 @@
+"""Phase 2, residual error 1: why is block 2's down_proj LoRA-A gradient off on the Neural Engine?
+
+Real Qwen3-0.6B, all 28 blocks on the Neural Engine (c43a235: LoRA gradients on the engine, ladder from 256),
+step-4096 adapter, the packed 512-token rows of the scan. MLX float32 is the reference.
+
+dA_down = s * act.T @ (g @ B.T), where act = silu(gate) * up is the down projection's input and g is the
+gradient at block 2's output (the down output feeds the residual directly).
+
+E1  block 2's engine backward fed the exact float32 input and upstream: is the block itself the problem?
+E2  the deployed chain: the gradient MLX autograd returns from the all-engine model.
+E3  host float64 formula with the exact act but the upstream the engine chain delivered: does upstream error
+    alone explain it? E3b repairs only the massive-activation token's upstream.
+
+    uv run python -I note/ane-only-phase2-data/residual1.py --out note/ane-only-phase2-data/residual1.json
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+
+import mlx.core as mx
+import mlx.nn as nn
+import numpy as np
+from mlx.utils import tree_flatten
+from mlx_lm.models.base import create_attention_mask
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "phase1-data"))
+sys.path.insert(0, str(HERE))
+import lora_a_scan as S  # noqa: E402
+import phase1_check as C  # noqa: E402
+
+from macreduce.ane import backprop, stack  # noqa: E402
+from macreduce.ane.qwen_block import lora_leaves, mask_for  # noqa: E402
+
+BLOCK = 2
+DOWN_A = 12  # FACTORS index of mlp.down_proj.lora_a
+NAME = f"model.layers.{BLOCK}.mlp.down_proj.lora_a"
+
+
+def f64(array) -> np.ndarray:
+    return np.array(array.astype(mx.float32), dtype=np.float64)
+
+
+def cosine(left, right) -> float:
+    a, b = np.ravel(left).astype(np.float64), np.ravel(right).astype(np.float64)
+    return float(a @ b / (np.linalg.norm(a) * np.linalg.norm(b) + 1e-300))
+
+
+def reference_pieces(ref, row):
+    """Float32 block-2 input, output gradient, act, and the full-model LoRA gradient."""
+    inner = ref.model
+    tokens = mx.array(np.array([row[:-1]], np.int32))
+    targets = mx.array(np.array([row[1:]], np.int32))
+    hidden = inner.embed_tokens(tokens)
+    mask = create_attention_mask(hidden, None)
+    for layer in inner.layers[:BLOCK]:
+        hidden = layer(hidden, mask, None)
+    h_in = hidden
+    block = inner.layers[BLOCK]
+    h_out = block(h_in, mask, None)
+
+    def rest(x):
+        for layer in inner.layers[BLOCK + 1 :]:
+            x = layer(x, mask, None)
+        logits = inner.embed_tokens.as_linear(inner.norm(x))
+        return nn.losses.cross_entropy(logits.astype(mx.float32), targets).mean()
+
+    _, (upstream,) = mx.vjp(rest, [h_out], [mx.array(1.0, mx.float32)])
+    normed = block.input_layernorm(h_in)
+    middle = h_in + block.self_attn(normed, mask, None)
+    x2 = block.post_attention_layernorm(middle)
+    act = nn.silu(block.mlp.gate_proj(x2)) * block.mlp.up_proj(x2)
+    _, grads = C.loss_and_grads(ref, row)
+    mx.eval(h_in, upstream, act)
+    return f64(h_in)[0], f64(upstream)[0], f64(act)[0], grads[NAME]
+
+
+def host_down_a(act, upstream, lora_b, scale) -> np.ndarray:
+    return scale * act.T @ (upstream @ lora_b.T)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--out", required=True)
+    parser.add_argument("--rows", type=int, default=3)
+    args = parser.parse_args()
+    _, tokenizer = C.build(None)
+    rows = C.packed_rows(tokenizer, args.rows)
+    adapter = S.TRAINED["step4096"]
+    ref = S.float32_reference()
+    ref.load_weights(adapter, strict=False)
+    model, _ = C.build(adapter)
+    started = time.perf_counter()
+    stack.enable_ane_suffix(model, C.PACK, layers=len(model.layers))
+    print(f"compiled 28 blocks in {time.perf_counter() - started:.1f} s", flush=True)
+    engine = stack._ENGINE
+    program = engine.buckets[C.PACK].programs[BLOCK]
+    factors = [np.array(v.astype(mx.float32)) for v in lora_leaves([model.layers[BLOCK]])]
+    down = ref.model.layers[BLOCK].mlp.down_proj
+    lora_b = f64(down.lora_b)
+    scale = float(down.scale)
+    mask = mask_for(C.PACK, C.PACK)
+
+    captured = {}
+    original = engine.backward
+
+    def spy(offset, hidden, loras, cotangent):
+        if offset == BLOCK:
+            captured["upstream"] = f64(cotangent)[0]
+            captured["hidden"] = f64(hidden)[0]
+        return original(offset, hidden, loras, cotangent)
+
+    engine.backward = spy
+    report = {"block": BLOCK, "factor": NAME, "adapter": adapter, "rows": []}
+    for index, row in enumerate(rows):
+        h_ref, up_ref, act_ref, grad_ref = reference_pieces(ref, row)
+        formula = host_down_a(act_ref, up_ref, lora_b, scale)
+        _, grads_ane = C.loss_and_grads(model, row)
+        deployed = grads_ane[NAME]
+        up_ane = captured["upstream"]
+        h_ane = captured["hidden"]
+
+        def engine_down_a(hidden, upstream, peaks=None):
+            if peaks is not None:
+                backprop.BACKWARD_PEAKS = peaks
+            pieces = program.run_backward(hidden.astype(np.float32), mask, factors, upstream.astype(np.float32))
+            backprop.BACKWARD_PEAKS = S.LADDERS["256"]
+            return pieces[1 + DOWN_A].astype(np.float64)
+
+        magnitude = np.abs(act_ref).max(axis=1)
+        order = np.argsort(magnitude)[::-1]
+        t0 = int(order[0])
+        token_contrib = scale * np.outer(act_ref[t0], up_ref[t0] @ lora_b.T)
+        per_token_err = np.linalg.norm(up_ane - up_ref, axis=1) / (np.linalg.norm(up_ref, axis=1) + 1e-300)
+        repaired = up_ane.copy()
+        repaired[t0] = up_ref[t0]
+        result = {
+            "row": index,
+            "sanity_formula_vs_mlx_grad": cosine(formula, grad_ref),
+            "E2_deployed": cosine(deployed, grad_ref),
+            "E1_exact_inputs_peak256": cosine(engine_down_a(h_ref, up_ref), grad_ref),
+            "E1_exact_inputs_peak16": cosine(engine_down_a(h_ref, up_ref, S.LADDERS["16"]), grad_ref),
+            "E1_exact_inputs_peak1": cosine(engine_down_a(h_ref, up_ref, S.LADDERS["1"]), grad_ref),
+            "E1b_engine_input_exact_upstream": cosine(engine_down_a(h_ane, up_ref), grad_ref),
+            "E1c_exact_input_engine_upstream": cosine(engine_down_a(h_ref, up_ane), grad_ref),
+            "E3_host_exact_act_engine_upstream": cosine(host_down_a(act_ref, up_ane, lora_b, scale), grad_ref),
+            "E3b_same_but_t0_upstream_repaired": cosine(host_down_a(act_ref, repaired, lora_b, scale), grad_ref),
+            "massive_token": t0,
+            "act_peak_top3": [[int(t), float(magnitude[t])] for t in order[:3]],
+            "act_peak_median": float(np.median(magnitude)),
+            "t0_share_of_grad_norm": float(np.linalg.norm(token_contrib) / np.linalg.norm(grad_ref)),
+            "t0_contribution_cos": cosine(token_contrib, grad_ref),
+            "upstream_cos_all": cosine(up_ane, up_ref),
+            "upstream_cos_t0": cosine(up_ane[t0], up_ref[t0]),
+            "upstream_rel_err_t0": float(per_token_err[t0]),
+            "upstream_rel_err_median": float(np.median(per_token_err)),
+            "upstream_norm_t0_over_median": float(
+                np.linalg.norm(up_ref[t0]) / np.median(np.linalg.norm(up_ref, axis=1))
+            ),
+            "hidden_cos_all": cosine(h_ane, h_ref),
+        }
+        report["rows"].append(result)
+        print(json.dumps(result), flush=True)
+    Path(args.out).write_text(json.dumps(report, indent=2))
+    print(f"wrote {args.out}")
+
+
+if __name__ == "__main__":
+    main()
