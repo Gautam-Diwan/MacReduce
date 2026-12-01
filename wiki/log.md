@@ -579,3 +579,13 @@ After the rebase:
 - Real `ane` and `gpu_ane` preflights passed.
 
 Every branch commit has a new hash. Earlier entries and evidence keep the pre-rebase hashes the measurements ran on. The map is in [the evidence README](../evidence/ane-only-training-2026-11-30/README.md#commit-hashes-after-the-rebase-2026-11-30), for example `c43a235` → `5de9270` and `a847b15` → `03853fa`. The ANE and trainer code is identical for every pair.
+
+## 2026-11-30 — Ingest M1 Air artifacts from the 4,096-line federation run
+
+Inspected scope: `runs/federation-4096-2026-11-29/m1-air-gpu/data-4096/` (`worker.json`, `tailscale.jsonl`, `initial/` + `round-000023/` + `round-000024/` `trainer.json` only). Compared to coordinator `rounds.jsonl` last M1 receipt and the 2026-11-28 M1 worker (checkpointing on).
+
+- **Measured:** M1 `worker.json` shares run `dbb69adb…`, plan `26c2fade…`, start hash `98518890…` with Air/Pro. `prepared_version` 24, `optimizer_updates` 800, `cursor` 800, `compute_dtype` float16, last-round `compute_s` 69.835 s matching the coordinator. `peak_memory_bytes` **2,263,290,082** is the M1 process number (same integer as both M4s). Last `trainer.json` cursor/updates 800. M1 Tailscale: Air `direct` on round-1 and round-3, `idle` otherwise, never `derp`; ~152 / 156 MB cumulative rx/tx to the Air.
+- **Correction:** the earlier claim that the coordinator copied 2.26 GB onto the M1 is **wrong**. That integer came from the M1 worker. The 1.36 GB 11-28 peak was with checkpointing; this run had checkpointing off, so the compiled graph peak matches the M4s. 2.26 GB fits in 8 GB unified memory and does not explain 4–7× step time.
+- **Unknown:** no `system.jsonl` / `system-summary.json` (energy, GPU%, SoC temp, thermal_state); no `residual.npz`; no terminal log; no MLflow run. Cause of 63–143 s M1 compute spread remains unmeasured.
+- **Inferred:** `idle` with growing byte counters is a quiet Magicsock, not relay. Missing mactop/MLflow is consistent with unset `MACREDUCE_TRACKING_URI` and/or no `mactop` on that Mac, not proven without the terminal log.
+- Evidence: [federation-4096-2026-11-29](../evidence/federation-4096-2026-11-29/README.md) (`worker-m1-air.json`, `tailscale-m1-air.jsonl`). Report, state, roadmap, gaps, heterogeneity, index updated.
