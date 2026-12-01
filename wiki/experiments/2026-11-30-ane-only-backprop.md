@@ -17,7 +17,7 @@ Can QLoRA training of Qwen3-0.6B run every decoder block on the Neural Engine, w
 1. Over 5 training states × 3 packed 512-token rows, at least 99% of LoRA-gradient factors reach cosine 0.99 against MLX float32, and no factor falls below 0.9 unless it is listed as a known exception.
 2. Over 300 warmup steps of the baseline recipe, every 10-step mean training loss stays within 1% of the GPU's.
 
-## Design (as of `c43a235`)
+## Design (as of `c43a235`, rebased as `5de9270`; [hash map](../../evidence/ane-only-training-2026-11-30/README.md#commit-hashes-after-the-rebase-2026-11-30))
 
 - Design decision: one compiled forward and one compiled backward program per block, chained by one `mx.custom_function` per block. Each backward program recomputes its block's forward and returns `d_hidden` plus the 14 LoRA gradients.
 - The host rescales the upstream cotangent before each backward call. The ladder starts at peak 256 and steps down by 4 after a nonfinite result. With one block, short sequences use buckets; with more blocks only 512 is compiled. Code: `src/macreduce/ane/{stack,backprop,qwen_block}.py`.

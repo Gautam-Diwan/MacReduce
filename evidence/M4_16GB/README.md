@@ -74,7 +74,7 @@ Seed, data, batch size 1, sequence 512, LoRA rank 8 and scale 2, and the full va
 
 ## Smoke run with all 28 blocks on the Neural Engine
 
-[smoke_ane28.yaml](../../configs/M4_16GB/smoke_ane28.yaml) is the smoke config with `placement.ane_layers: 28`. All 28 decoder blocks run on the Neural Engine, one forward and one backward program per block. Embedding, final norm, head, loss and AdamW stay on the GPU. Only sequence 512 is compiled, so every row is padded to 512 on the engine. Branch `edmund/ane-only-training`. Numbers are measured from [the summary](summaries/smoke_ane28-2026-11-29T23-53-21.json).
+[smoke_ane28.yaml](../../configs/M4_16GB/smoke_ane28.yaml) is the smoke config with `placement.ane_layers: 28`. All 28 decoder blocks run on the Neural Engine, one forward and one backward program per block. Embedding, final norm, head, loss and AdamW stay on the GPU. Only sequence 512 is compiled, so every row is padded to 512 on the engine. Branch `edmund/ane-only-training`. Numbers are measured from [the summary](summaries/smoke_ane28-2026-11-29T23-53-21.json). Its `code_commit` `a847b15` predates a rebase of the branch onto main; the identical trainer code is now `03853fa`.
 
 | Measured | 28 blocks on the Neural Engine | Smoke run above (block 27 only) | Difference |
 |---|---|---|---|

@@ -100,6 +100,24 @@ Script [residual1.py](scripts/ane-only-phase2-data/residual1.py.txt), output [re
 - [overflow.txt](phase2/diagnostics/overflow.txt): `rms_norm` forward and backward match float64 with a channel at 200, 300, 1,000 or 5,800.
 - [glue_cost.txt](phase2/diagnostics/glue_cost.txt): host glue around one block's backward takes about 0.7 ms per row. This is a synthetic micro-benchmark. For 28 blocks that is about 20 ms per step (inferred).
 
+## Commit hashes after the rebase (2026-11-30)
+
+The branch was rebased onto `origin/main` at `36a7f95`, so every branch commit got a new hash. The text above keeps the hashes the measurements were made on. For each pair below, `src/macreduce/ane`, `src/macreduce/train`, `main.py`, the ANE tests, `configs/M4_16GB` and this evidence are identical (checked with `git diff`). Only the main history underneath changed. The old commits remain in the pull request's force-push history.
+
+| Measured on (before rebase) | Same code after rebase |
+|---|---|
+| `9c6edd6` | `9b8703d` |
+| `739fa42` | `51d6f69` |
+| `33987d2` | `67d8f23` |
+| `c43a235` | `5de9270` |
+| `6ed2a1f` | `485171d` |
+| `a847b15` | `03853fa` |
+| `38fae1c` | `5216d07` |
+| `092d12a` | `5385169` |
+| `ca32e46` | `ae9ac41` |
+| `8279a75` | `985b980` |
+| `ba6f8bb` | `86965e6` |
+
 ## Compressed raw files
 
 The two sweep outputs are single-line JSON files of 4.8 MB and 1.6 MB. A page that tries to render them as a diff can hang. They are stored gzip-compressed (`gzip -9 -n`) with unchanged content. Read them with `gunzip -k` or Python's `gzip.open`. SHA-256 of the decompressed JSON:

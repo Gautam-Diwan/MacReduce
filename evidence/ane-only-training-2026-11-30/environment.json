@@ -31,5 +31,22 @@
     "phase2/scan.json.gz": "33987d2 with backprop.BACKWARD_PEAKS replaced at run time (engine-side LoRA gradients)",
     "phase2/scan_host_fp32.json.gz, check28_host_fp32_*": "33987d2 + host_fp32_lora_grads.patch (uncommitted, superseded)",
     "phase2/check28_c43a235.*, residual1.*, criterion2_*, gpu_bf16_baseline.json, diagnostics/": "c43a235"
+  },
+  "rebased_2026_11_30": {
+    "onto": "origin/main 36a7f95",
+    "old_to_new": {
+      "9c6edd6": "9b8703d",
+      "739fa42": "51d6f69",
+      "33987d2": "67d8f23",
+      "c43a235": "5de9270",
+      "6ed2a1f": "485171d",
+      "a847b15": "03853fa",
+      "38fae1c": "5216d07",
+      "092d12a": "5385169",
+      "ca32e46": "ae9ac41",
+      "8279a75": "985b980",
+      "ba6f8bb": "86965e6"
+    },
+    "scope": "identical src/macreduce/ane, src/macreduce/train, main.py, ANE tests, configs/M4_16GB and this evidence per pair"
   }
 }

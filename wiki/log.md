@@ -566,3 +566,16 @@ Measured on the M4 MacBook Pro 16 GB:
 - A concurrent `split` preflight passed and raised system-wide used memory by about 7.1 GiB to 14.45 of 16 GiB, with other applications open.
 
 [Evidence](../evidence/ane-only-training-phase4-2026-11-30/README.md). [Decision 0005](decisions/0005-ane-only-placement.md) records why embedding, head, loss and AdamW stay on the GPU, the options for each part, and what that choice costs. Not claimed: M4 Air or M1 behaviour, a federated run with engine clients, sustained memory.
+
+## 2026-11-30 Rebase edmund/ane-only-training onto main
+
+At the reviewer's request the branch was rebased onto `origin/main` at `36a7f95`. The earlier merge commit is gone and the 11 branch commits now sit on main in a line (PR #4). Conflicts:
+- Wiki index, log and state: both sides kept.
+- `tests/test_remote_federation.py`: main's new local-control tests kept, alongside the branch's `ane` test.
+- `cli.py`: main's `local` command kept without the old split refusal; its GPU-only message now also names `ane`.
+
+After the rebase:
+- ruff passed, pytest 147 passed and 13 skipped, wiki lint clean, opt-in ANE and resident-client hardware tests 24 passed.
+- Real `ane` and `gpu_ane` preflights passed.
+
+Every branch commit has a new hash. Earlier entries and evidence keep the pre-rebase hashes the measurements ran on. The map is in [the evidence README](../evidence/ane-only-training-2026-11-30/README.md#commit-hashes-after-the-rebase-2026-11-30), for example `c43a235` → `5de9270` and `a847b15` → `03853fa`. The ANE and trainer code is identical for every pair.
