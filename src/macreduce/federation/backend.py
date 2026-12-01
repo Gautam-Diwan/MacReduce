@@ -118,13 +118,9 @@ class ResidentLoraClient:
         self.last_steps = []
 
     def setup(self) -> dict:
-        if self.spec["device"] == "ane":
-            raise BackendUnavailable(
-                "standalone ANE Qwen3 training is not implemented; split cohort cannot start. "
-                "GPU+ANE suffix placement is a different backend; no fallback was selected"
-            )
+        engine = self.spec["device"] in {"gpu_ane", "ane"}
         required = {"mlx": "0.32.4", "mlx-lm": "0.32.2"}
-        if self.spec["device"] == "gpu_ane":
+        if engine:
             required["aneforge"] = "0.4.0"
         for package, expected in required.items():
             if version(package) != expected:
@@ -151,10 +147,13 @@ class ResidentLoraClient:
             "rank": recipe["rank"], "scale": recipe["scale"], "dropout": recipe["dropout"],
         }, use_dora=False)
         apply_compute_dtype(self.model, mx, self.spec["compute_dtype"])
-        if self.spec["device"] == "gpu_ane":
+        if engine:
             from macreduce.ane.stack import enable_ane_suffix
 
-            enable_ane_suffix(self.model, self.plan["max_seq_length"])
+            # gpu_ane keeps blocks 0-26 on the GPU; ane runs every decoder block on the engine.
+            # Embedding, final norm, head, loss and AdamW stay on the GPU in both.
+            blocks = 1 if self.spec["device"] == "gpu_ane" else len(self.model.layers)
+            enable_ane_suffix(self.model, self.plan["max_seq_length"], layers=blocks)
         if self.spec["grad_checkpoint"]:
             grad_checkpoint(self.model.layers[0])
         schedule = resolve_schedule(recipe["lr_schedule"], self.plan["learning_rate"],
@@ -181,20 +180,22 @@ class ResidentLoraClient:
             finally:
                 self.restore(Path(tmp))
         after = self.placement()
-        if self.spec["device"] == "gpu_ane" and not (
+        if engine and not (
             after["forward_calls"] > before["forward_calls"]
             and after["backward_calls"] > before["backward_calls"]
         ):
-            raise BackendUnavailable("combined preflight did not execute ANE forward and backward")
+            msg = f"{self.spec['device']} preflight did not execute ANE forward and backward"
+            raise BackendUnavailable(msg)
         return self.snapshot()
 
     def placement(self):
         if self.spec["device"] == "gpu":
             return {"device": "gpu", "compute_dtype": self.spec["compute_dtype"]}
         engine = self.model.model._ane_stack
-        return {"device": "gpu_ane", "compute_dtype": self.spec["compute_dtype"],
-                "ane_mask": "0x4", "suffix_layers": engine.suffix_layers,
-                "forward_calls": engine.calls["forward"], "backward_calls": engine.calls["backward"]}
+        return {"device": self.spec["device"], "compute_dtype": self.spec["compute_dtype"],
+                "ane_mask": "0x4", "suffix_layers": engine.suffix_layers, "gpu_blocks": engine.cut,
+                "forward_calls": engine.calls["forward"], "backward_calls": engine.calls["backward"],
+                "backward_retries": sum(stats.backward_retries for stats in engine.stats)}
 
     def _finite(self, tree):
         from mlx.utils import tree_flatten

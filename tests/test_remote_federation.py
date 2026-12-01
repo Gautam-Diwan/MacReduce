@@ -18,6 +18,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+import yaml
 
 from macreduce.federation.backend import (
     ResidentLoraClient,
@@ -28,7 +29,6 @@ from macreduce.federation.backend import (
 )
 from macreduce.federation.evaluate import Evaluator, due, recorded
 from macreduce.federation.local import configure_control
-from macreduce.federation.lora_client import BackendUnavailable
 from macreduce.federation.plan import (
     bind_address,
     data_sizes,
@@ -146,7 +146,7 @@ def test_join_wait_is_not_counted_as_hello(tmp_path):
 
 
 def test_modes_configurable_batches_and_disjoint_shards():
-    for mode, count in [("gpu", 3), ("gpu_ane", 3), ("split", 6)]:
+    for mode, count in [("gpu", 3), ("gpu_ane", 3), ("ane", 3), ("split", 6)]:
         config = plan(mode)
         assert len(config["clients"]) == count
         assert sum(row["weight"] for row in config["clients"]) == pytest.approx(1)
@@ -293,12 +293,19 @@ def test_local_controls_match_federated_steps_or_tokens():
         configure_control(config, "union")
 
 
-def test_standalone_ane_fails_before_any_hardware_import():
-    config = plan("split")
-    spec = config["clients"][1]
-    backend = ResidentLoraClient(config, spec, [{"text": "x"}] * 12)
-    with pytest.raises(BackendUnavailable, match="standalone ANE"):
-        backend.setup()
+def test_engine_clients_need_float16_and_split_pairs_gpu_with_ane(tmp_path):
+    split = plan("split")
+    devices = [(row["machine"], row["device"]) for row in split["clients"]]
+    assert devices == [(m, d) for m in ("m4-pro", "m4-air", "m1-air") for d in ("gpu", "ane")]
+    assert {row["compute_dtype"] for row in split["clients"] if row["device"] == "ane"} == {"float16"}
+    assert [row["id"] for row in plan("ane")["clients"]] == ["m4-pro-ane", "m4-air-ane", "m1-air-ane"]
+    body = yaml.safe_load(Path("configs/federation.yaml").read_text())
+    body["machines"]["m4-pro"]["ane"]["compute_dtype"] = "bfloat16"
+    path = tmp_path / "federation.yaml"
+    path.write_text(yaml.safe_dump(body))
+    with pytest.raises(ValueError, match="ane requires compute_dtype float16"):
+        load_plan(path, "ane")
+    assert len(load_plan(path, "gpu")["clients"]) == 3
 
 
 def test_tailscale_status_classifies_direct_derp_and_drops_addresses():
@@ -481,7 +488,7 @@ def test_commit_failure_replays_exact_prepared_results(tmp_path, monkeypatch):
     np.testing.assert_array_equal(restored.adapter["adapter"], [4, 4])
 
 
-@pytest.mark.parametrize("mode", ["gpu", "gpu_ane", "split"])
+@pytest.mark.parametrize("mode", ["gpu", "gpu_ane", "ane", "split"])
 def test_actual_flower_transport_concurrent_clients(tmp_path, mode):
     config = plan(mode, rounds=2)
     state = RunState(tmp_path / "server", config, DATA_HASH, {"adapter": np.zeros(2, np.float32)})
@@ -572,7 +579,9 @@ def test_failed_local_round_restores_previous_trainer_state(tmp_path, monkeypatc
     assert client.backend.cursor == 2
 
 
-@pytest.mark.parametrize("device,microbatch,accumulation", [("gpu", 1, 1), ("gpu", 2, 2), ("gpu_ane", 1, 1)])
+@pytest.mark.parametrize(
+    "device,microbatch,accumulation", [("gpu", 1, 1), ("gpu", 2, 2), ("gpu_ane", 1, 1), ("ane", 1, 1)]
+)
 def test_resident_mlx_optimizer_and_broadcast_resume(
     tmp_path, monkeypatch, device, microbatch, accumulation
 ):
@@ -591,8 +600,11 @@ def test_resident_mlx_optimizer_and_broadcast_resume(
     )
     tokenizer = SimpleNamespace(encode=lambda text: [2 + ord(c) % 100 for c in text], eos_token_id=1)
     monkeypatch.setattr(mlx_lm.utils, "load", lambda *a, **k: (Model(args), tokenizer))
-    config = plan("gpu" if device == "gpu" else "gpu_ane")
+    config = plan(device)
     config.update(max_seq_length=16, local_steps=1)
+    # The reference schedule warms up over 300 steps, longer than this two-update test,
+    # and resolve_schedule refuses that; a constant rate keeps the resume check meaningful.
+    config["recipe"] = {**config["recipe"], "lr_schedule": None}
     spec = config["clients"][0]
     spec.update(microbatch=microbatch, accumulation=accumulation, compute_dtype="float16")
     records = [{"text": "tiny deterministic text"}] * 12
@@ -601,8 +613,9 @@ def test_resident_mlx_optimizer_and_broadcast_resume(
     local, metrics = first.train_round(initial)
     assert metrics["tokens"] > 0
     from mlx.utils import tree_flatten
+    # LoRA and AdamW stay float32 under float16 compute (87237d3); only the frozen base is cast.
     assert {str(value.dtype) for _, value in tree_flatten(first.model.trainable_parameters())} == {
-        "mlx.core.float16"
+        "mlx.core.float32"
     }
     first.save(tmp_path / "checkpoint")
     broadcast = {key: value + np.float32(1e-5) for key, value in local.items()}
@@ -615,9 +628,11 @@ def test_resident_mlx_optimizer_and_broadcast_resume(
         np.testing.assert_allclose(after[key], restored[key], atol=2e-5, rtol=2e-4)
     assert first.cursor == second.cursor == 2 * microbatch * accumulation
     assert int(np.array(first.optimizer.step)) == int(np.array(second.optimizer.step)) == 2
-    if device == "gpu_ane":
+    if device in {"gpu_ane", "ane"}:
+        assert second.placement()["device"] == device
         assert second.placement()["backward_calls"] >= 2
         assert second.placement()["ane_mask"] == "0x4"
+        assert second.placement()["gpu_blocks"] == 0
     mx.eval(first.model.parameters(), second.model.parameters())
 
 

@@ -84,8 +84,15 @@ def train_checked(
     resume: Path | None = None,
     *,
     ane_lora: bool = False,
+    ane_layers: int = 1,
+    ane_buckets: tuple[int, ...] | None = None,
 ) -> dict:
-    """Train ``args.iters`` steps. ``history`` receives the mlx-lm report dicts."""
+    """
+    Train ``args.iters`` steps. ``history`` receives the mlx-lm report dicts.
+
+    With ``ane_lora``, the last ``ane_layers`` decoder blocks run on the Neural Engine; see
+    :func:`macreduce.ane.stack.enable_ane_suffix` for ``ane_buckets``.
+    """
     import mlx.core as mx
     import mlx.optimizers as optim
     from mlx import nn
@@ -104,7 +111,9 @@ def train_checked(
     if ane_lora:
         from macreduce.ane.stack import enable_ane_suffix
 
-        placed = enable_ane_suffix(model, int(args.max_seq_length))
+        placed = enable_ane_suffix(
+            model, int(args.max_seq_length), layers=ane_layers, buckets=ane_buckets
+        )
         tqdm.write(placed["summary"])
     if args.grad_checkpoint:
         grad_checkpoint(model.layers[0])

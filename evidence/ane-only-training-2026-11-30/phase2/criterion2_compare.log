@@ -1,0 +1,33 @@
+    1-10  gpu 3.9567  ane 3.9544  diff 0.057%
+   11-20  gpu 3.6465  ane 3.6159  diff 0.839%
+   21-30  gpu 3.2770  ane 3.2594  diff 0.535%
+   31-40  gpu 3.3722  ane 3.3665  diff 0.167%
+   41-50  gpu 3.2217  ane 3.2176  diff 0.128%
+   51-60  gpu 3.2671  ane 3.2636  diff 0.107%
+   61-70  gpu 2.9263  ane 2.9237  diff 0.087%
+   71-80  gpu 3.2720  ane 3.2699  diff 0.063%
+   81-90  gpu 3.2230  ane 3.2219  diff 0.033%
+  91-100  gpu 3.4288  ane 3.4267  diff 0.062%
+ 101-110  gpu 2.9816  ane 2.9780  diff 0.123%
+ 111-120  gpu 2.9029  ane 2.9028  diff 0.002%
+ 121-130  gpu 3.1856  ane 3.1850  diff 0.019%
+ 131-140  gpu 2.9831  ane 2.9825  diff 0.023%
+ 141-150  gpu 3.0094  ane 3.0090  diff 0.013%
+ 151-160  gpu 3.0733  ane 3.0709  diff 0.078%
+ 161-170  gpu 3.2621  ane 3.2615  diff 0.019%
+ 171-180  gpu 2.9677  ane 2.9676  diff 0.003%
+ 181-190  gpu 2.7304  ane 2.7282  diff 0.081%
+ 191-200  gpu 3.2302  ane 3.2299  diff 0.009%
+ 201-210  gpu 3.0410  ane 3.0413  diff 0.012%
+ 211-220  gpu 2.9137  ane 2.9136  diff 0.003%
+ 221-230  gpu 3.0820  ane 3.0811  diff 0.029%
+ 231-240  gpu 2.4702  ane 2.4696  diff 0.024%
+ 241-250  gpu 2.6130  ane 2.6140  diff 0.036%
+ 251-260  gpu 2.8425  ane 2.8443  diff 0.065%
+ 261-270  gpu 3.0446  ane 3.0434  diff 0.038%
+ 271-280  gpu 2.8181  ane 2.8183  diff 0.008%
+ 281-290  gpu 2.9892  ane 2.9884  diff 0.027%
+ 291-300  gpu 2.9972  ane 2.9973  diff 0.004%
+worst window 11-20: 0.839%; criterion 2 PASS
+val loss gpu 3.2752 -> 2.5973; ane 3.2770 -> 2.5973
+seconds/step median gpu 0.746, ane 0.776; ane retries 1199 of 300 rows x 28 blocks, peaks {'256.0': 7326, '64.0': 949, '16.0': 125}

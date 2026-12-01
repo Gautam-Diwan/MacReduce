@@ -1,0 +1,40 @@
+"""CPU cost of the host glue around one block's backward call (Qwen3-0.6B shapes, one 512-token row). No ANE."""
+import timeit
+import mlx.core as mx
+import numpy as np
+from macreduce.ane.backprop import candidate_scales
+
+rng = np.random.default_rng(0)
+S, D, R = 512, 1024, 8
+shapes = [(1024, R), (R, 2048), (1024, R), (R, 1024), (1024, R), (R, 1024), (2048, R), (R, 1024),
+          (1024, R), (R, 3072), (1024, R), (R, 3072), (3072, R), (R, 1024)]
+upstream = (rng.standard_normal((S, D)) * 1e-3).astype(np.float32)
+outputs = [rng.standard_normal((S, D)).astype(np.float16)] + [rng.standard_normal(s).astype(np.float16) for s in shapes]
+acc = [np.zeros(s, np.float32) for s in shapes]
+cot = mx.array(upstream)
+
+def scale_in():
+    _target, scale = candidate_scales(upstream)[0]
+    return np.asarray(upstream * np.float32(scale), dtype=np.float32)
+
+def unscale_and_check():
+    pieces = [np.asarray(o, dtype=np.float32) / np.float32(256.0) for o in outputs]
+    return all(np.isfinite(p).all() for p in pieces)
+
+def accumulate():
+    for slot, s in enumerate(shapes):
+        acc[slot] += np.asarray(outputs[1 + slot], dtype=np.float32).reshape(s)
+
+def to_mlx():
+    out = [mx.array(np.asarray(outputs[0], np.float32))] + [mx.array(a) for a in acc]
+    mx.eval(out)
+
+def from_mlx():
+    mx.eval(cot)
+    return np.array(cot.astype(mx.float32), copy=True)
+
+for name, fn in [("MLX -> numpy (upstream)", from_mlx), ("scale in (peak + multiply)", scale_in),
+                 ("unscale 15 outputs + inf check", unscale_and_check), ("accumulate 14 LoRA grads", accumulate),
+                 ("numpy -> MLX (15 arrays)", to_mlx)]:
+    t = min(timeit.repeat(fn, number=50, repeat=5)) / 50 * 1e3
+    print(f"{name:34s} {t:6.3f} ms per block per row")

@@ -1,0 +1,52 @@
+{
+  "machine": {
+    "hw_model": "Mac16,1",
+    "chip": "Apple M4",
+    "memory_bytes": 17179869184,
+    "macos": "15.7.9",
+    "description": "M4 MacBook Pro 16 GB (base M4 chip; team client name m4-pro-gpu)"
+  },
+  "python": "3.12.16",
+  "packages": {
+    "mlx": "0.32.4",
+    "mlx-lm": "0.32.2",
+    "aneforge": "0.4.0",
+    "numpy": "2.5.4"
+  },
+  "model": {
+    "name": "mlx-community/Qwen3-0.6B-4bit",
+    "revision": "73e3e38d981303bc594367cd910ea6eb48349da8",
+    "lora": {
+      "rank": 8,
+      "scale": 2.0,
+      "layers": "all 28",
+      "projections": 7
+    }
+  },
+  "data": "data/wikitext-2-raw-v1-curve-4096 (train.jsonl / valid.jsonl), packed 513-token rows (512 inputs)",
+  "branch": "edmund/ane-only-training",
+  "code_revisions": {
+    "phase0": "9c6edd6 (stack graph builders driven by scripts/phase0-data/all_layers.py.txt)",
+    "phase1/check28_739fa42_peak1.json": "739fa42 (per-block programs, ladder from peak 1)",
+    "phase2/scan.json.gz": "33987d2 with backprop.BACKWARD_PEAKS replaced at run time (engine-side LoRA gradients)",
+    "phase2/scan_host_fp32.json.gz, check28_host_fp32_*": "33987d2 + host_fp32_lora_grads.patch (uncommitted, superseded)",
+    "phase2/check28_c43a235.*, residual1.*, criterion2_*, gpu_bf16_baseline.json, diagnostics/": "c43a235"
+  },
+  "rebased_2026_11_30": {
+    "onto": "origin/main 36a7f95",
+    "old_to_new": {
+      "9c6edd6": "9b8703d",
+      "739fa42": "51d6f69",
+      "33987d2": "67d8f23",
+      "c43a235": "5de9270",
+      "6ed2a1f": "485171d",
+      "a847b15": "03853fa",
+      "38fae1c": "5216d07",
+      "092d12a": "5385169",
+      "ca32e46": "ae9ac41",
+      "8279a75": "985b980",
+      "ba6f8bb": "86965e6"
+    },
+    "scope": "identical src/macreduce/ane, src/macreduce/train, main.py, ANE tests, configs/M4_16GB and this evidence per pair"
+  }
+}

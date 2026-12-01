@@ -1,0 +1,51 @@
+{
+  "sequence": 512,
+  "memory_before_compile": {
+    "rss_gib": 0.557,
+    "system_used_gib": 6.09
+  },
+  "compile": {
+    "layers_compiled": 28,
+    "seconds_total": 70.10928375200001,
+    "seconds_per_layer_median": 2.4798458744999152,
+    "errors": {}
+  },
+  "memory_after_compile": {
+    "rss_gib": 0.764,
+    "system_used_gib": 8.185
+  },
+  "cpu_parts": {
+    "embedding_ms": 0.8326249999299762,
+    "head_loss_fwd_bwd_ms": 19816.84861099984,
+    "adamw_ms": 26.283583333376253,
+    "lora_parameters": 5046272
+  },
+  "init_state": [
+    {
+      "error": "AttributeError: 'list' object has no attribute 'item'",
+      "trace": "Traceback (most recent call last):\n  File \"/private/tmp/claude-501/-Users-edmund-Desktop-MacReduce/c6273c57-43aa-4ded-b141-816396f6910d/scratchpad/phase0/all_layers.py\", line 336, in run_rows\n    result = evaluate_row(model, programs, mx.array([rows[i]]), tie)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/private/tmp/claude-501/-Users-edmund-Desktop-MacReduce/c6273c57-43aa-4ded-b141-816396f6910d/scratchpad/phase0/all_layers.py\", line 239, in evaluate_row\n    row = {\"loss_ref\": float(loss_ref.item()), \"layers\": []}\n                             ^^^^^^^^^^^^^\nAttributeError: 'list' object has no attribute 'item'\n",
+      "state": "init (LoRA B = 0)"
+    }
+  ],
+  "trained_state": [
+    {
+      "error": "AttributeError: 'list' object has no attribute 'item'",
+      "trace": "Traceback (most recent call last):\n  File \"/private/tmp/claude-501/-Users-edmund-Desktop-MacReduce/c6273c57-43aa-4ded-b141-816396f6910d/scratchpad/phase0/all_layers.py\", line 336, in run_rows\n    result = evaluate_row(model, programs, mx.array([rows[i]]), tie)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/private/tmp/claude-501/-Users-edmund-Desktop-MacReduce/c6273c57-43aa-4ded-b141-816396f6910d/scratchpad/phase0/all_layers.py\", line 239, in evaluate_row\n    row = {\"loss_ref\": float(loss_ref.item()), \"layers\": []}\n                             ^^^^^^^^^^^^^\nAttributeError: 'list' object has no attribute 'item'\n",
+      "state": "trained (evidence/M4_16GB/gpu_ane/2026-11-10T02-03-55/checkpoints/0004096/adapters.safetensors)"
+    },
+    {
+      "error": "AttributeError: 'list' object has no attribute 'item'",
+      "trace": "Traceback (most recent call last):\n  File \"/private/tmp/claude-501/-Users-edmund-Desktop-MacReduce/c6273c57-43aa-4ded-b141-816396f6910d/scratchpad/phase0/all_layers.py\", line 336, in run_rows\n    result = evaluate_row(model, programs, mx.array([rows[i]]), tie)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/private/tmp/claude-501/-Users-edmund-Desktop-MacReduce/c6273c57-43aa-4ded-b141-816396f6910d/scratchpad/phase0/all_layers.py\", line 239, in evaluate_row\n    row = {\"loss_ref\": float(loss_ref.item()), \"layers\": []}\n                             ^^^^^^^^^^^^^\nAttributeError: 'list' object has no attribute 'item'\n",
+      "state": "trained (evidence/M4_16GB/gpu_ane/2026-11-10T02-03-55/checkpoints/0004096/adapters.safetensors)"
+    },
+    {
+      "error": "AttributeError: 'list' object has no attribute 'item'",
+      "trace": "Traceback (most recent call last):\n  File \"/private/tmp/claude-501/-Users-edmund-Desktop-MacReduce/c6273c57-43aa-4ded-b141-816396f6910d/scratchpad/phase0/all_layers.py\", line 336, in run_rows\n    result = evaluate_row(model, programs, mx.array([rows[i]]), tie)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/private/tmp/claude-501/-Users-edmund-Desktop-MacReduce/c6273c57-43aa-4ded-b141-816396f6910d/scratchpad/phase0/all_layers.py\", line 239, in evaluate_row\n    row = {\"loss_ref\": float(loss_ref.item()), \"layers\": []}\n                             ^^^^^^^^^^^^^\nAttributeError: 'list' object has no attribute 'item'\n",
+      "state": "trained (evidence/M4_16GB/gpu_ane/2026-11-10T02-03-55/checkpoints/0004096/adapters.safetensors)"
+    }
+  ],
+  "memory_end": {
+    "rss_gib": 0.538,
+    "system_used_gib": 10.662
+  }
+}

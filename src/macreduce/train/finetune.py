@@ -20,6 +20,7 @@ import traceback
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -238,6 +239,24 @@ def prepare_dataset(destination: Path) -> dict:
     return manifest
 
 
+@dataclass(frozen=True)
+class AnePlacement:
+    """
+    The trailing decoder blocks that run on the Neural Engine.
+
+    ``layers`` is how many of the last blocks go on the engine. ``buckets`` lists the shorter
+    padded lengths compiled beside ``max_seq_length``; ``None`` keeps the engine's default for
+    that block count, and an empty tuple compiles only ``max_seq_length``.
+    """
+
+    layers: int = 1
+    buckets: tuple[int, ...] | None = None
+
+    def __post_init__(self) -> None:
+        if self.layers < 1:
+            raise ValueError("neural engine blocks must be positive")
+
+
 def run_lora(
     output: Path,
     data_dir: Path,
@@ -257,7 +276,7 @@ def run_lora(
     grad_checkpoint: bool = True,
     save_every: int | str | None = "epoch",
     resume: str | None = None,
-    ane_lora: bool = False,
+    ane: AnePlacement | None = None,
     recipe: dict | None = None,
 ) -> dict:
     """
@@ -268,7 +287,9 @@ def run_lora(
     first lines of the training split and leaves validation and test whole.
     ``test_batches=-1`` scores the whole test split. ``recipe`` is the LoRA
     rank, scale, dropout, weight decay, gradient clip, and learning-rate
-    schedule; omitted keys take :data:`DEFAULT_RECIPE`.
+    schedule; omitted keys take :data:`DEFAULT_RECIPE`. ``ane`` places the
+    last decoder blocks on the Neural Engine; ``None`` keeps every block on
+    the GPU.
     """
     if batch_size < 1 or max_seq_length < 2 or epochs < 1 or grad_accumulation_steps < 1:
         raise ValueError("batch size, sequence length, epochs, and accumulation must be positive")
@@ -302,7 +323,7 @@ def run_lora(
             grad_checkpoint=grad_checkpoint,
             save_every=save_every,
             resume=resume,
-            ane_lora=ane_lora,
+            ane=ane,
             recipe=recipe,
         )
     except Exception as exc:  # noqa: BLE001
@@ -335,7 +356,7 @@ def _run_lora(
     grad_checkpoint: bool,
     save_every: int | str | None,
     resume: str | None,
-    ane_lora: bool,
+    ane: AnePlacement | None,
     recipe: dict,
 ) -> dict:
     import mlx.core as mx
@@ -389,7 +410,9 @@ def _run_lora(
         output / "checkpoints",
         every,
         resume_path,
-        ane_lora=ane_lora,
+        ane_lora=ane is not None,
+        ane_layers=1 if ane is None else ane.layers,
+        ane_buckets=None if ane is None else ane.buckets,
     )
     adapted = _measure(model, test_set, args, evaluate, CacheDataset, "test")
     trainable = trained["trainable_parameters"]
@@ -424,7 +447,9 @@ def _run_lora(
         "save_every": every,
         "resumed_step": trained["resumed_step"],
         "checkpoint": trained["checkpoint"],
-        "ane_lora": ane_lora,
+        "ane_lora": ane is not None,
+        "ane_layers": None if ane is None else ane.layers,
+        "ane_buckets": None if ane is None or ane.buckets is None else list(ane.buckets),
         "ane": trained.get("ane"),
         "val_batches": val_batches,
         "test_batches": test_batches,

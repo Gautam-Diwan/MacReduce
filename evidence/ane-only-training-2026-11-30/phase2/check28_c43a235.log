@@ -1,0 +1,34 @@
+memory {'rss_gib': 0.941375732421875, 'system_used_gib': 13.33453369140625} -> {'rss_gib': 0.362548828125, 'system_used_gib': 14.235641479492188}
+qwen blocks 0-27 on the neural engine, embedding and head on the gpu, sequence 512 (80.1 s)
+loss gpu 2.93565 ane 2.93464
+layer  0: min cos 0.9831 (self_attn.k_proj.lora_b), median 0.9943
+layer  1: min cos 0.9898 (self_attn.k_proj.lora_a), median 0.9946
+layer  2: min cos 0.9285 (mlp.down_proj.lora_a), median 0.9958
+layer  3: min cos 0.9936 (self_attn.k_proj.lora_a), median 0.9957
+layer  4: min cos 0.9940 (self_attn.q_proj.lora_a), median 0.9968
+layer  5: min cos 0.9932 (self_attn.q_proj.lora_b), median 0.9966
+layer  6: min cos 0.9957 (self_attn.o_proj.lora_a), median 0.9970
+layer  7: min cos 0.9961 (mlp.up_proj.lora_a), median 0.9970
+layer  8: min cos 0.9950 (mlp.gate_proj.lora_a), median 0.9971
+layer  9: min cos 0.9963 (self_attn.q_proj.lora_a), median 0.9977
+layer 10: min cos 0.9952 (self_attn.k_proj.lora_a), median 0.9978
+layer 11: min cos 0.9954 (self_attn.k_proj.lora_a), median 0.9975
+layer 12: min cos 0.9969 (self_attn.k_proj.lora_b), median 0.9977
+layer 13: min cos 0.9955 (mlp.up_proj.lora_a), median 0.9977
+layer 14: min cos 0.9972 (self_attn.k_proj.lora_b), median 0.9980
+layer 15: min cos 0.9972 (self_attn.q_proj.lora_b), median 0.9982
+layer 16: min cos 0.9836 (self_attn.v_proj.lora_a), median 0.9981
+layer 17: min cos 0.9977 (self_attn.q_proj.lora_a), median 0.9986
+layer 18: min cos 0.9981 (mlp.gate_proj.lora_a), median 0.9987
+layer 19: min cos 0.9969 (self_attn.k_proj.lora_a), median 0.9986
+layer 20: min cos 0.9976 (self_attn.q_proj.lora_b), median 0.9986
+layer 21: min cos 0.9979 (self_attn.q_proj.lora_b), median 0.9987
+layer 22: min cos 0.9981 (self_attn.q_proj.lora_b), median 0.9991
+layer 23: min cos 0.9981 (self_attn.v_proj.lora_a), median 0.9992
+layer 24: min cos 0.9972 (self_attn.q_proj.lora_b), median 0.9992
+layer 25: min cos 0.9984 (self_attn.o_proj.lora_a), median 0.9993
+layer 26: min cos 0.9968 (self_attn.k_proj.lora_a), median 0.9996
+layer 27: min cos 0.9991 (self_attn.q_proj.lora_b), median 0.9996
+{'step': 1, 'loss': 2.9346437454223633, 'grad_norm': 2.053208589553833, 'finite': True, 'seconds': 0.9660066670039669}
+{'step': 2, 'loss': 3.1842923164367676, 'grad_norm': 1.4639514684677124, 'finite': True, 'seconds': 0.9267954170063604}
+{'step': 3, 'loss': 3.4731979370117188, 'grad_norm': 1.6788043975830078, 'finite': True, 'seconds': 0.8981117909861496}

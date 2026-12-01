@@ -1,0 +1,100 @@
+Fetching 9 files:   0%|          | 0/9 [00:00<?, ?it/s]
+Fetching 9 files: 100%|██████████| 9/9 [00:00<00:00, 1962.50it/s]
+compiling neural engine stack: 28 blocks 0-27, sequences 512
+m4-pro-ane:   0%|          | 0/2 [00:00<?, ?step/s]neural engine block forward 16.0 ms
+neural engine backward peak 64.0 (block 27)
+neural engine block backward 33.1 ms
+neural engine backward peak 64.0 (block 20)
+m4-pro-ane:  50%|█████     | 1/2 [00:01<00:01,  1.23s/step, loss=3.8260, tokens=512]
+m4-pro-ane: 100%|██████████| 2/2 [00:02<00:00,  1.01s/step, loss=3.8824, tokens=1024]
+m4-pro-ane: 100%|[32m██████████[0m| 2/2 [00:02<00:00,  1.05s/step, loss=3.8824, tokens=1024]
+{
+  "plan": {
+    "schema": 1,
+    "mode": "ane",
+    "coordinator": "m4-air",
+    "clients": [
+      {
+        "id": "m4-pro-ane",
+        "machine": "m4-pro",
+        "device": "ane",
+        "microbatch": 1,
+        "accumulation": 1,
+        "grad_checkpoint": false,
+        "weight": 0.3333333333333333,
+        "compute_dtype": "float16",
+        "compile_step": true
+      },
+      {
+        "id": "m4-air-ane",
+        "machine": "m4-air",
+        "device": "ane",
+        "microbatch": 1,
+        "accumulation": 1,
+        "grad_checkpoint": false,
+        "weight": 0.3333333333333333,
+        "compute_dtype": "float16",
+        "compile_step": true
+      },
+      {
+        "id": "m1-air-ane",
+        "machine": "m1-air",
+        "device": "ane",
+        "microbatch": 1,
+        "accumulation": 1,
+        "grad_checkpoint": false,
+        "weight": 0.3333333333333333,
+        "compute_dtype": "float16",
+        "compile_step": true
+      }
+    ],
+    "implementation_sha256": "7b8ea150622a0fa6f153613253da38109d6b2f081ae39c27abfdae6e60c0c3a6",
+    "model": "mlx-community/Qwen3-0.6B-4bit",
+    "model_revision": "73e3e38d981303bc594367cd910ea6eb48349da8",
+    "dataset_revision": "b08601e04326c79dfdd32d625aee71d232d685c3",
+    "data_size": "4096",
+    "train_examples": 4096,
+    "seed": 1,
+    "max_seq_length": 512,
+    "rounds": 25,
+    "local_steps": 32,
+    "wire": "int8",
+    "pack_sequences": true,
+    "keep_generations": 2,
+    "learning_rate": 0.0001,
+    "round_timeout": 1800,
+    "recipe": {
+      "rank": 8,
+      "scale": 2.0,
+      "dropout": 0.0,
+      "weight_decay": 0.01,
+      "max_grad_norm": 1.0,
+      "lr_schedule": {
+        "name": "cosine_decay",
+        "warmup": 300,
+        "warmup_init": 1e-07,
+        "end": 1e-06
+      }
+    },
+    "evaluation": {
+      "every_rounds": 5,
+      "val_batches": 40
+    },
+    "scope": "explicit fixed-round pilot; hardware batch/sync calibration is TODO"
+  },
+  "network": "not checked",
+  "backend": {
+    "forward_backward_preflight": "passed",
+    "placement": {
+      "device": "ane",
+      "compute_dtype": "float16",
+      "ane_mask": "0x4",
+      "suffix_layers": 28,
+      "gpu_blocks": 0,
+      "forward_calls": 2,
+      "backward_calls": 2,
+      "backward_retries": 4
+    }
+  }
+}
+uv run macreduce federation check --mode ane --client m4-pro-ane --data-size   11.96s user 5.23s system 21% cpu 1:21.12 total

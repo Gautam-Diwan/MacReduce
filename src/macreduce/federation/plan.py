@@ -18,7 +18,9 @@ from macreduce.train.finetune import DATASET_REVISION, DEFAULT_RECIPE, TRAIN_MOD
 
 from .wire import CODECS
 
-MODES = {"gpu": ("gpu",), "gpu_ane": ("gpu_ane",), "split": ("gpu", "ane")}
+# gpu_ane: the last decoder block on the Neural Engine. ane: every decoder block on the Neural
+# Engine, with embedding, head, loss and AdamW on the GPU. split: a gpu and an ane client per Mac.
+MODES = {"gpu": ("gpu",), "gpu_ane": ("gpu_ane",), "ane": ("ane",), "split": ("gpu", "ane")}
 COMPUTE_DTYPES = ("float32", "float16", "bfloat16")
 
 
@@ -73,7 +75,7 @@ def load_plan(path: Path, mode: str | None = None, data_size: str | None = None)
         raise ValueError("each data preset needs train_examples, rounds and eval_every_rounds")
     mode = mode or body.get("mode", "gpu")
     if mode not in MODES:
-        raise ValueError("mode must be gpu, gpu_ane, or split")
+        raise ValueError("mode must be gpu, gpu_ane, ane, or split")
     machines = body.get("machines")
     if not isinstance(machines, dict) or not 1 <= len(machines) <= 8:
         raise ValueError("configure between one and eight named machines")
@@ -100,8 +102,9 @@ def load_plan(path: Path, mode: str | None = None, data_size: str | None = None)
             if compute_dtype not in COMPUTE_DTYPES:
                 msg = f"compute_dtype must be one of {COMPUTE_DTYPES}"
                 raise ValueError(msg)
-            if device == "gpu_ane" and compute_dtype != "float16":
-                raise ValueError("gpu_ane requires compute_dtype float16; ANEForge programs are fp16")
+            if device in {"gpu_ane", "ane"} and compute_dtype != "float16":
+                msg = f"{device} requires compute_dtype float16; ANEForge programs are fp16"
+                raise ValueError(msg)
             compile_step = local.get("compile_step", True)
             if type(compile_step) is not bool:
                 raise ValueError("compile_step must be true or false")

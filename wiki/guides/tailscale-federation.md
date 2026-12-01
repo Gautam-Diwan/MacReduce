@@ -15,18 +15,20 @@ The M4 Air 24 GB runs a CPU NumPy coordinator **and a separate local training pr
 ## Backend and cohort support
 
 - `--mode gpu`: three logical clients, one GPU per Mac. Each client must pass a real forward/backward preflight.
-- `--mode gpu_ane`: three combined clients using the existing GPU prefix plus ANE decoder suffix. All share the same adapter schema; a suffix compile or execution failure aborts that client, without falling back to GPU. This is mixed placement, not proof of simultaneous execution or a standalone ANE trainer.
-- `--mode split`: six distinct GPU/ANE identities, two per Mac. Planning and generic transport tests cover this layout. **Actual training is blocked:** a standalone ANE Qwen3 trainer is not implemented. Both coordinator and worker commands reject the incomplete mode before starting a partial cohort. GPU+ANE does not stand in for standalone ANE.
+- `--mode gpu_ane`: three combined clients: blocks 0–26 on the GPU, block 27 on the Neural Engine. All share the same adapter schema; a compile or execution failure aborts that client, without falling back to GPU.
+- `--mode ane`: three clients with every decoder block on the Neural Engine, one forward and one backward program per block. Embedding, head, loss and AdamW stay on the GPU. Engine clients compute in float16.
+- `--mode split`: six identities, a `gpu` and an `ane` client per Mac, each its own process. On the M4 MacBook Pro 16 GB, a concurrent split preflight raised system-wide used memory by about 7.1 GiB, to 14.45 of 16 GiB with other applications open ([record](../../evidence/ane-only-training-phase4-2026-11-30/README.md)). No federated `ane` or `split` run has been done, and the M4 Air and the M1 are untested in either mode.
 
 List identities and settings without loading models:
 
 ```sh
 uv run macreduce federation plan --mode gpu
 uv run macreduce federation plan --mode gpu_ane
+uv run macreduce federation plan --mode ane
 uv run macreduce federation plan --mode split
 ```
 
-Per-machine `microbatch`, `accumulation`, `grad_checkpoint` and objective `weight` are explicit in [configs/federation.yaml](../../configs/federation.yaml). A machine can have nested `gpu`, `gpu_ane`, or `ane` overrides. Do not infer statistical weights from GPU speed. The example's uniform settings are a transport smoke control; calibration is deferred. Each process owns one resident model, local optimizer and deterministic sampler. Split mode will require two independent processes per Mac when its missing backend exists.
+Per-machine `microbatch`, `accumulation`, `grad_checkpoint` and objective `weight` are explicit in [configs/federation.yaml](../../configs/federation.yaml). A machine can have nested `gpu`, `gpu_ane`, or `ane` overrides. Do not infer statistical weights from GPU speed. The example's uniform settings are a transport smoke control; calibration is deferred. Each process owns one resident model, local optimizer and deterministic sampler. Split mode runs two independent processes per Mac.
 
 ## What each teammate must do
 

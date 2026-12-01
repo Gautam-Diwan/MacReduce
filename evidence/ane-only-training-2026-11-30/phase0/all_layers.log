@@ -1,0 +1,34 @@
+Fetching 9 files:   0%|          | 0/9 [00:00<?, ?it/s]Fetching 9 files: 100%|██████████| 9/9 [00:00<00:00, 2294.20it/s]
+layer 0: compiled in 2.6s, rss 1.14 GiB
+layer 1: compiled in 2.6s, rss 1.326 GiB
+layer 2: compiled in 2.6s, rss 1.453 GiB
+layer 3: compiled in 2.6s, rss 1.581 GiB
+layer 4: compiled in 2.5s, rss 1.766 GiB
+layer 5: compiled in 2.5s, rss 1.893 GiB
+layer 6: compiled in 2.5s, rss 2.015 GiB
+layer 7: compiled in 2.5s, rss 2.124 GiB
+layer 8: compiled in 2.5s, rss 2.268 GiB
+layer 9: compiled in 2.5s, rss 2.395 GiB
+layer 10: compiled in 2.5s, rss 2.523 GiB
+layer 11: compiled in 2.5s, rss 2.634 GiB
+layer 12: compiled in 2.6s, rss 2.765 GiB
+layer 13: compiled in 2.6s, rss 2.875 GiB
+layer 14: compiled in 2.5s, rss 2.958 GiB
+layer 15: compiled in 2.6s, rss 3.121 GiB
+layer 16: compiled in 2.5s, rss 3.249 GiB
+layer 17: compiled in 2.6s, rss 3.377 GiB
+layer 18: compiled in 2.6s, rss 3.504 GiB
+layer 19: compiled in 2.5s, rss 3.64 GiB
+layer 20: compiled in 2.5s, rss 3.764 GiB
+layer 21: compiled in 2.5s, rss 3.893 GiB
+layer 22: compiled in 2.7s, rss 3.061 GiB
+layer 23: compiled in 2.6s, rss 2.621 GiB
+layer 24: compiled in 2.7s, rss 2.769 GiB
+layer 25: compiled in 2.6s, rss 2.903 GiB
+layer 26: compiled in 2.7s, rss 2.578 GiB
+layer 27: compiled in 2.7s, rss 0.929 GiB
+{"loss_ref": 3.896822929382324, "loss_ane": 3.8955068588256836, "ane_forward_ms_total": 227.47012399850064, "ane_backward_ms_total": 408.85549900121987, "ane_forward_ms_per_layer_median": 5.387604000134161, "ane_backward_ms_per_layer_median": 13.754104499639652, "state": "init (LoRA B = 0)"}
+{"loss_ref": 2.924589157104492, "loss_ane": 2.9256091117858887, "ane_forward_ms_total": 128.58458399932715, "ane_backward_ms_total": 340.2311260006172, "ane_forward_ms_per_layer_median": 4.543833500065375, "ane_backward_ms_per_layer_median": 12.060103999829153, "state": "trained (evidence/M4_16GB/gpu_ane/2026-11-10T02-03-55/checkpoints/0004096/adapters.safetensors)"}
+{"loss_ref": 3.260897159576416, "loss_ane": 3.2618019580841064, "ane_forward_ms_total": 129.02558100540773, "ane_backward_ms_total": 342.00420699835377, "ane_forward_ms_per_layer_median": 4.617791500095336, "ane_backward_ms_per_layer_median": 12.118562499836116, "state": "trained (evidence/M4_16GB/gpu_ane/2026-11-10T02-03-55/checkpoints/0004096/adapters.safetensors)"}
+{"loss_ref": 3.610205888748169, "loss_ane": 3.6112377643585205, "ane_forward_ms_total": 127.75883500216878, "ane_backward_ms_total": 345.7462519991168, "ane_forward_ms_per_layer_median": 4.564645500522602, "ane_backward_ms_per_layer_median": 12.237771000400244, "state": "trained (evidence/M4_16GB/gpu_ane/2026-11-10T02-03-55/checkpoints/0004096/adapters.safetensors)"}
+REPORT_WRITTEN /private/tmp/claude-501/-Users-edmund-Desktop-MacReduce/c6273c57-43aa-4ded-b141-816396f6910d/scratchpad/phase0/run2/report.json

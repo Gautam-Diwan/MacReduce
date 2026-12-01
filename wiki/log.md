@@ -541,3 +541,41 @@ Inspected scope: `runs/packed-local-4096-tokens/data-4096/` and `runs/packed-loc
 - **Measured:** union 2,400 steps, 813 rows, test **25.80** / full val **26.52**; subset best at v25 (23.59) then rose. Air shard 800 steps, 272 rows / 1,365 lines, test **27.55** / full val **28.41**. v0 subset 61.74. MLflow 154/0 and 54/0.
 - **Inferred:** extra union tokens overfit (not a better FedAvg baseline). FedAvg 25.10 is **+0.73** vs 800 union steps and **−2.45** vs the Air shard. Cosine for 2,400 steps is longer than the 800-step schedule.
 - Report: [2026-11-30-packed-local-token-controls](experiments/2026-11-30-packed-local-token-controls.md). Raw: [tokens](../evidence/packed-local-4096-tokens-2026-11-30/README.md), [shard](../evidence/packed-local-4096-air-shard-2026-11-30/README.md).
+
+## 2026-11-30 All 28 Qwen3 blocks on the Neural Engine (branch edmund/ane-only-training)
+
+Measured on one M4 MacBook Pro 16 GB (Mac16,1, base M4, macOS 15.7.9). Commits `739fa42`, `33987d2` and `c43a235` add one program per block, a placement/backprop/block module split, and a cotangent ladder that starts at peak 256. A sweep against MLX float32 found the engine-side LoRA-A gradient underflowing at peak 1 early in training: minimum cosine −0.27 at step 10. The sweep also affects the one-block `gpu_ane` path on main. A host-float32 LoRA-gradient variant was built and measured, then dropped so computation stays on the engine; it is kept as a patch in the evidence folder.
+
+Residual error 1 (block 2 `down_proj.lora_a`, cosine 0.96 on one row) was traced to the upstream gradient at the massive-activation token. GPU bf16 scores 0.81 on the same row. Both Phase 2 acceptance criteria were met. The 300-step warmup run matched GPU loss within 0.84%. [Experiment report](experiments/2026-11-30-ane-only-backprop.md), [evidence](../evidence/ane-only-training-2026-11-30/README.md). Not claimed: M4 Air or M1 behaviour, longer training, federation with engine clients. Earlier notes called this Mac an "M4 Pro"; it is a base M4 MacBook Pro.
+
+## 2026-11-30 ANE-only Phase 3: trainer config, 28-block smoke run, step breakdown (branch edmund/ane-only-training)
+
+`placement.ane_layers` and `placement.ane_buckets` now flow from YAML to `enable_ane_suffix`. `run_lora` takes an `AnePlacement` in place of the `ane_lora` flag, which keeps it within the ruff argument ceiling. Options other than the defaults are refused unless the placement mode is `gpu_ane`.
+
+On the M4 MacBook Pro 16 GB, the 500-step smoke run with all 28 blocks on the Neural Engine matched the block-27 smoke run within 1%: validation loss 3.1742 against 3.1767, test perplexity 23.015 against 23.088. It ran 3.0 times slower per step, because unpacked rows are padded to 512.
+
+A single-step breakdown on packed rows found 769 ms per step: 475 ms engine execution, 164 ms GPU head and loss, about 82 ms glue and conversions, and 38 ms AdamW. GPU only takes 728 ms. The raw run directory is git-ignored; the summary keeps the full result, including history, because the raw files were never committed. [Smoke row and table](../evidence/M4_16GB/README.md#smoke-run-with-all-28-blocks-on-the-neural-engine), [Phase 3 evidence](../evidence/ane-only-training-phase3-2026-11-30/README.md). Not claimed: other Macs, federation with engine clients, longer runs.
+
+## 2026-11-30 ANE-only Phase 4: Neural Engine clients in the Flower federation (branch edmund/ane-only-training)
+
+Merged `origin/main` at `e935ce5` into the branch. Code merged cleanly; wiki index, log and state were resolved by keeping both sides. Added the `ane` federation device and mode: every decoder block runs on the Neural Engine, while embedding, head, loss and AdamW stay on the GPU. Engine clients must compute in float16. `split` (a `gpu` plus an `ane` client per Mac) is no longer refused. Two stale opt-in hardware assertions were fixed (a 300-step warmup on a 2-update test; LoRA expected float16 after `87237d3`).
+
+Measured on the M4 MacBook Pro 16 GB:
+- Default suite 141 passed and 13 skipped; the resident-client hardware test passed for `gpu`, `gpu_ane` and `ane`.
+- Real `ane` preflight passed in 81 s with 28 engine blocks and 0 GPU blocks.
+- A concurrent `split` preflight passed and raised system-wide used memory by about 7.1 GiB to 14.45 of 16 GiB, with other applications open.
+
+[Evidence](../evidence/ane-only-training-phase4-2026-11-30/README.md). [Decision 0005](decisions/0005-ane-only-placement.md) records why embedding, head, loss and AdamW stay on the GPU, the options for each part, and what that choice costs. Not claimed: M4 Air or M1 behaviour, a federated run with engine clients, sustained memory.
+
+## 2026-11-30 Rebase edmund/ane-only-training onto main
+
+At the reviewer's request the branch was rebased onto `origin/main` at `36a7f95`. The earlier merge commit is gone and the 11 branch commits now sit on main in a line (PR #4). Conflicts:
+- Wiki index, log and state: both sides kept.
+- `tests/test_remote_federation.py`: main's new local-control tests kept, alongside the branch's `ane` test.
+- `cli.py`: main's `local` command kept without the old split refusal; its GPU-only message now also names `ane`.
+
+After the rebase:
+- ruff passed, pytest 147 passed and 13 skipped, wiki lint clean, opt-in ANE and resident-client hardware tests 24 passed.
+- Real `ane` and `gpu_ane` preflights passed.
+
+Every branch commit has a new hash. Earlier entries and evidence keep the pre-rebase hashes the measurements ran on. The map is in [the evidence README](../evidence/ane-only-training-2026-11-30/README.md#commit-hashes-after-the-rebase-2026-11-30), for example `c43a235` → `5de9270` and `a847b15` → `03853fa`. The ANE and trainer code is identical for every pair.
