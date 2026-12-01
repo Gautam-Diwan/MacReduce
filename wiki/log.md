@@ -596,3 +596,21 @@ Inspected scope: Edmund's `ane` / `gpu_ane` / `split` plan (decision 0005, Phase
 
 - **Decided:** [0006](decisions/0006-three-mac-gpu-ane-and-split.md). Combined = 27 GPU 4-bit blocks + block 27 on ANE. ANE compute fp16 on every chip (no M1 fp32 dataplane). `ane_compress: auto` → int4 on A13, int8 on later families. Split = six clients; M1 checkpoints. Sampler + `steps.jsonl` without MLflow; one mactop per Mac.
 - **Not measured:** three-Mac `gpu_ane` or `split` run; compressed vs dense ANE bake step time; M1 8 GB split fit.
+
+## 2026-11-30 — Publish completed M1 baseline summaries only
+
+Inspected the two completed November 10 M1 result JSONs, saved configs, final
+checkpoint steps, supervisor exit records, validation rows and plots from the
+November 16 audit archived at `e0e694b`. Added [the focused M1 report](../evidence/M1_8GB/completed-baselines/README.md),
+two normalized recorded configs, selected result summaries, original validation
+plots, validation-series JSON and a SHA-256 manifest. Original raw evidence and
+earlier log entries are unchanged. Local absolute paths are omitted/normalized;
+resume steps and historical implementation requirements remain explicit.
+
+This results-only PR excludes training changes, dependencies, runners, tests and
+interrupted-attempt dumps. No training was repeated. The report labels timing,
+energy, placement and proposal-comparison limits; these are local component
+baselines, not new federation measurements. Artifact checks validate numerical
+agreement with the original results, completion metadata, hashes and the limited
+file set. Wiki structural lint is required before publication and does not
+establish the scientific claims.

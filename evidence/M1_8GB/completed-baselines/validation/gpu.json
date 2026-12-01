@@ -1,0 +1,25 @@
+{
+  "placement": "gpu",
+  "source_result_sha256": "d93b56c068e61aabddaa94ea7cd40e8d3dc7e4e3fab03f3c8ab89bc878af4505",
+  "evaluation_scope": "Full validation split, batch 1; iteration is logged before the last update of each epoch",
+  "validation": [
+    {
+      "iteration": 4095,
+      "val_loss": 3.0583245754241943,
+      "val_time": 491.68004112500057,
+      "val_perplexity": 21.29185436563861
+    },
+    {
+      "iteration": 8191,
+      "val_loss": 3.0925943851470947,
+      "val_time": 556.1980144170011,
+      "val_perplexity": 22.034169006478827
+    },
+    {
+      "iteration": 12287,
+      "val_loss": 3.1668684482574463,
+      "val_time": 548.3894868749994,
+      "val_perplexity": 23.733046600979737
+    }
+  ]
+}

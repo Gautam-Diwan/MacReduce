@@ -23,6 +23,7 @@ This wiki contains maintained synthesis, not a claim that every linked source ha
 - [Wiki schema and evidence rules](schema.md)
 - [MacReduce wiki change log](log.md)
 - [M4 Pro 16 GB GPU and GPU+ANE baseline report](../evidence/M4_16GB/README.md)
+- [Completed M1 Air 8 GB GPU and hybrid baselines](../evidence/M1_8GB/completed-baselines/README.md)
 - [One-Mac feasibility probe, 2026-10-28](experiments/2026-10-28-one-mac-feasibility.md)
 - [Packed single-Mac 4,096-line control, 800 steps, 2026-11-30](experiments/2026-11-30-packed-local-4096.md)
 - [Packed single-Mac token-matched controls, 2026-11-30](experiments/2026-11-30-packed-local-token-controls.md)
