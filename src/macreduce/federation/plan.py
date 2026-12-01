@@ -13,6 +13,7 @@ from pathlib import Path
 
 import yaml
 
+from macreduce.ane.policy import ANE_COMPRESS
 from macreduce.serve.serving import MODEL_REVISIONS
 from macreduce.train.finetune import DATASET_REVISION, DEFAULT_RECIPE, TRAIN_MODEL, validate_recipe
 
@@ -90,6 +91,10 @@ def load_plan(path: Path, mode: str | None = None, data_size: str | None = None)
             raise ValueError("machine settings must be a mapping")
         for device in MODES[mode]:
             local = {**settings, **settings.get(device, {})}
+            if mode == "split" and isinstance(settings.get("split"), dict):
+                extra = settings["split"].get(device)
+                if isinstance(extra, dict):
+                    local = {**local, **extra}
             checkpoint = local.get("grad_checkpoint", False)
             if type(checkpoint) is not bool:
                 raise ValueError("grad_checkpoint must be true or false; calibration is a TODO")
@@ -103,8 +108,18 @@ def load_plan(path: Path, mode: str | None = None, data_size: str | None = None)
                 msg = f"compute_dtype must be one of {COMPUTE_DTYPES}"
                 raise ValueError(msg)
             if device in {"gpu_ane", "ane"} and compute_dtype != "float16":
-                msg = f"{device} requires compute_dtype float16; ANEForge programs are fp16"
+                msg = (f"{device} requires compute_dtype float16; the ANE dataplane is fp16 "
+                       "(no fp32/bf16 compute)")
                 raise ValueError(msg)
+            ane_compress = local.get("ane_compress")
+            if device in {"gpu_ane", "ane"}:
+                if ane_compress is None:
+                    ane_compress = "auto"
+                if ane_compress not in ANE_COMPRESS:
+                    msg = f"ane_compress must be one of {ANE_COMPRESS}"
+                    raise ValueError(msg)
+            elif ane_compress is not None:
+                raise ValueError("ane_compress applies only to gpu_ane and ane clients")
             compile_step = local.get("compile_step", True)
             if type(compile_step) is not bool:
                 raise ValueError("compile_step must be true or false")
@@ -114,6 +129,7 @@ def load_plan(path: Path, mode: str | None = None, data_size: str | None = None)
                 "accumulation": positive(local.get("accumulation", 1), "accumulation", 64),
                 "grad_checkpoint": checkpoint, "weight": float(weight),
                 "compute_dtype": compute_dtype, "compile_step": compile_step,
+                "ane_compress": ane_compress,
             })
     total = sum(row["weight"] for row in clients)
     for row in clients:

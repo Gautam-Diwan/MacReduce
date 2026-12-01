@@ -114,12 +114,14 @@ class BlockProgram:
     bwd_upstream: object = None
 
     @classmethod
-    def build(cls, af, spec: dict, length: int, dim: int, cfg: dict, cos, sin) -> BlockProgram:
+    def build(cls, af, spec: dict, length: int, dim: int, cfg: dict, cos, sin,
+              compress: str | None = None) -> BlockProgram:
         """Compile both programs for ``spec`` at ``length``; both must land on the Neural Engine."""
         program = cls()
+        extra = {} if compress is None else {"compress": compress}
         try:
             hidden, mask, loras, _, out = _tensors(af, spec, length, dim, cfg, cos, sin, with_upstream=False)
-            program.forward = af.compile(out)
+            program.forward = af.compile(out, **extra)
             require_ane(program.forward, "forward")
             hidden, mask, loras, upstream, out = _tensors(af, spec, length, dim, cfg, cos, sin, with_upstream=True)
             from aneforge.autograd import backward_from
@@ -128,7 +130,7 @@ class BlockProgram:
             grads = backward_from(upstream, out, leaves, stop=[*leaves, mask])
             from aneforge._compile import compile_multi
 
-            program.backward = compile_multi([grads[leaf] for leaf in leaves])
+            program.backward = compile_multi([grads[leaf] for leaf in leaves], **extra)
             require_ane(program.backward, "backward")
         except Exception:
             program.release()

@@ -85,6 +85,9 @@ def run_centralized(output: Path, plan: dict, spec: dict, records: list[dict], d
         tracker = Tracker(tracking_uri, state.meta["run_id"], "centralized", plan, client=spec["id"])
         tracker.tags({"macreduce.kind": "centralized", "macreduce.control": control,
                       "macreduce.partition": partition})
+    from .tracking import SystemSampler
+
+    sampler = SystemSampler(root, tracker, machine=spec["machine"]).start()
     tracking = None if tracker is None else (tracking_uri, tracker.run_id)
     evaluator = Evaluator(root, plan, data_dir, tracking=tracking)
     evaluator.start()
@@ -125,12 +128,16 @@ def run_centralized(output: Path, plan: dict, spec: dict, records: list[dict], d
               "on the M4 Air)", flush=True)
         evaluator.close()
         print(f"evaluations written to {root / 'evaluations.jsonl'}", flush=True)
+        summary = sampler.stop()
+        (root / "system-summary.json").write_text(json.dumps(summary) + "\n")
         if tracker is not None:
-            for name in ("rounds.jsonl", "evaluations.jsonl", "state.json"):
+            for name in ("rounds.jsonl", "evaluations.jsonl", "state.json",
+                         "system-summary.json", "system.jsonl"):
                 tracker.artifact(root / name)
             tracker.close("FINISHED")
     except BaseException:
         evaluator.terminate()
+        sampler.stop()
         if tracker is not None:
             tracker.close("FAILED")
         raise

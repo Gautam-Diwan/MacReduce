@@ -36,9 +36,32 @@ def test_mactop_lines_parse_and_missing_fields_stay_absent():
 
 def test_sampler_that_never_got_a_sample_says_so(tmp_path, monkeypatch):
     monkeypatch.setattr("shutil.which", lambda name: "/usr/bin/true")
-    summary = SystemSampler(tmp_path).start().stop()
+    summary = SystemSampler(tmp_path, machine=tmp_path.name).start().stop()
     assert summary["status"].startswith("no samples")
     assert summary["energy_total_j"] is None
+
+
+def test_second_sampler_on_the_same_machine_does_not_start_mactop(tmp_path, monkeypatch):
+    monkeypatch.setattr("shutil.which", lambda name: "/usr/bin/true")
+    first = SystemSampler(tmp_path / "a", machine=tmp_path.name).start()
+    second = SystemSampler(tmp_path / "b", machine=tmp_path.name).start()
+    assert second.status.startswith("shared")
+    first.stop()
+    second.stop()
+
+
+def test_sampler_window_means_skip_missing_fields():
+    sampler = SystemSampler.__new__(SystemSampler)
+    sampler._lock = __import__("threading").Lock()
+    sampler._recent = __import__("collections").deque(maxlen=15)
+    sampler._recent.append({"sys/gpu_active_pct": 80.0, "sys/power_ane_w": 2.0,
+                            "sys/power_gpu_w": None})
+    sampler._recent.append({"sys/gpu_active_pct": 100.0, "sys/power_ane_w": 4.0,
+                            "sys/power_gpu_w": 6.0})
+    window = sampler.window()
+    assert window["sys_gpu_active_pct"] == 90.0
+    assert window["sys_power_ane_w"] == 3.0
+    assert window["sys_power_gpu_w"] == 6.0
 
 
 def test_tailscale_metrics_are_deltas_between_snapshots():

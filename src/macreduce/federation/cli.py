@@ -285,10 +285,11 @@ def execute(args, get_token):
             if action == "plan":
                 results.append({**plan, "backend_support": {
                     "gpu": "implemented; each device requires execution preflight",
-                    "gpu_ane": "last decoder block on the Neural Engine; each device requires "
-                               "execution preflight",
+                    "gpu_ane": "last decoder block on the Neural Engine, chip-native weight "
+                               "compression; each device requires execution preflight",
                     "ane": "every decoder block on the Neural Engine, head/loss/AdamW on the GPU; "
                            "each device requires execution preflight",
+                    "split": "gpu plus ane client per Mac (six identities); M1 checkpoints",
                 }})
             elif action == "prepare":
                 from macreduce.train.finetune import prepare_dataset

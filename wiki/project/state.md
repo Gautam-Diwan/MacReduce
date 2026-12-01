@@ -8,7 +8,9 @@ sources: []
 
 # Current implementation and evidence
 
-**ANE training update 2026-11-30 (branch `edmund/ane-only-training`, not on main):** `enable_ane_suffix(model, max_seq, layers=N)` places the last N Qwen3 blocks on the Neural Engine, one forward and one backward program per block, for N from 1 to 28. The head, loss, and AdamW stay on the GPU. On one M4 MacBook Pro 16 GB, all 28 blocks met both Phase 2 acceptance criteria:
+**Federation GPU+ANE / split (2026-11-30):** `--mode gpu_ane` and `--mode split` use the same 25×32 packed int8 recipe as the GPU run. Combined clients keep 27 GPU 4-bit blocks plus block 27 on the engine; `ane` / split-ANE clients run all 28 decoder blocks on the engine. ANE compute is fp16; `ane_compress: auto` streams int4 on M1 and int8 on M4 ([decision 0006](../decisions/0006-three-mac-gpu-ane-and-split.md)). Workers always write `system.jsonl` / `steps.jsonl` (mactop no longer requires MLflow). Unrun on three Macs.
+
+**ANE training update 2026-11-30 (branch `edmund/ane-only-training`, merged to main):** `enable_ane_suffix(model, max_seq, layers=N)` places the last N Qwen3 blocks on the Neural Engine, one forward and one backward program per block, for N from 1 to 28. The head, loss, and AdamW stay on the GPU. On one M4 MacBook Pro 16 GB, all 28 blocks met both Phase 2 acceptance criteria:
 - 99.80% of LoRA-gradient factors reached cosine 0.99 against float32; GPU bf16 reached 99.47%.
 - A 300-step warmup run stayed within 0.84% of GPU loss, and validation loss matched at 2.5973.
 

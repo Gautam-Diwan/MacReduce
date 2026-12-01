@@ -88,7 +88,7 @@ All three Macs send metrics to one MLflow server on the M4 Air, bound to its Tai
 uv run macreduce federation tracking-server --host tailscale --port 5050
 ```
 
-Open the same URL as `MACREDUCE_TRACKING_URI` in a browser on any tailnet Mac. Set `MACREDUCE_TRACKING_URI` and `MACREDUCE_FEDERATION_SERVER` in `.env` on all three Macs (see `.env.example`); worker and coordinator commands pick them up automatically, and `--tracking-uri` / `--server` override when needed. Without tracking URI, nothing is sent to MLflow and the local JSONL records are unchanged. With it, an unreachable server at start is an error; later send failures are printed and counted, and the local JSONL stays complete.
+Open the same URL as `MACREDUCE_TRACKING_URI` in a browser on any tailnet Mac. Set `MACREDUCE_TRACKING_URI` and `MACREDUCE_FEDERATION_SERVER` in `.env` on all three Macs (see `.env.example`); worker and coordinator commands pick them up automatically, and `--tracking-uri` / `--server` override when needed. Without tracking URI, nothing is sent to MLflow; workers still write `system.jsonl`, `steps.jsonl`, and `system-summary.json`. With it, an unreachable server at start is an error; later send failures are printed and counted, and the local JSONL stays complete.
 
 Port 5050, not MLflow's usual 5000: on macOS, port 5000 belongs to the AirPlay Receiver (Control Center), which answers `403 Forbidden` with `Server: AirTunes` (measured 2026-11-29). Each worker starts one mactop. Close any interactive `mactop` window on that Mac during a run; concurrent mactop instances on one Mac produced no samples (measured), and `system-summary.json` then reports `no samples`.
 
@@ -136,6 +136,45 @@ uv run macreduce federation coordinator --mode gpu --host tailscale --data-size 
 
 Wait for **Flower coordinator listening**.
 
+## Start a GPU+ANE run (one process per Mac)
+
+Same K=32 / 4,096-line recipe. Each Mac is one `gpu_ane` client: blocks 0–26 on the GPU (4-bit QLoRA), block 27 on the Neural Engine, fp16 engine programs, chip-native baked-weight compression ([decision 0006](../decisions/0006-three-mac-gpu-ane-and-split.md)). New output directory. Preflight every Mac first (`--mode gpu_ane --execute`). `uv sync` must include `--extra ane`.
+
+```sh
+# Preflight (each Mac, matching client id)
+uv run macreduce federation check --mode gpu_ane --client m4-air-gpu_ane --execute
+# then m4-pro-gpu_ane, m1-air-gpu_ane
+
+# Workers first
+uv run macreduce federation worker --mode gpu_ane --data-size 4096 \
+  --client m4-air-gpu_ane --output runs/federation-gpu-ane/m4-air-gpu_ane
+# Pro: --client m4-pro-gpu_ane --output runs/federation-gpu-ane/m4-pro-gpu_ane
+# M1:  --client m1-air-gpu_ane --output runs/federation-gpu-ane/m1-air-gpu_ane
+
+uv run macreduce federation coordinator --mode gpu_ane --host tailscale --data-size 4096 \
+  --output runs/federation-gpu-ane/coordinator
+```
+
+Install `mactop` on **every** Mac (`brew install mactop`). Sampling starts even if `MACREDUCE_TRACKING_URI` is unset; without mactop the power series are absent, not zero. Keep MLflow on the Air for the live view.
+
+## Start a split run (GPU process + ANE process per Mac)
+
+Six Flower identities, still 25×32. The M1 turns gradient checkpointing on for both of its processes. 8 GB may not hold two replicas (16 GB split preflight ~7.1 GiB). Two terminals per Mac; only one mactop per machine (the second worker records `shared`).
+
+```sh
+# Air: GPU worker, ANE worker, then coordinator (three terminals besides MLflow)
+uv run macreduce federation worker --mode split --data-size 4096 \
+  --client m4-air-gpu --output runs/federation-split/m4-air-gpu
+uv run macreduce federation worker --mode split --data-size 4096 \
+  --client m4-air-ane --output runs/federation-split/m4-air-ane
+# Pro / M1: the same pair with m4-pro-* / m1-air-*
+
+uv run macreduce federation coordinator --mode split --host tailscale --data-size 4096 \
+  --output runs/federation-split/coordinator
+```
+
+Preflight `m4-air-gpu`, `m4-air-ane`, and the four remote ids with `--mode split --execute` before the timed run.
+
 ## Packed single-Mac control (no FedAvg)
 
 Same `configs/federation.yaml` recipe, one GPU process, persistent AdamW, no Flower, no int8 wire, no averaging. `--control` picks the comparison:
@@ -171,7 +210,7 @@ uv run macreduce federation check --mode gpu --server
 
 This check establishes TCP reachability only; signed plan/data/backend admission happens when the worker joins. Clients train concurrently through Flower. A commit requires exactly all expected authenticated logical IDs. Missing, duplicate, stale, malformed or failed results do not produce a smaller-cohort average. The example uses explicit objective weights and does not claim that factor averaging equals dense-update averaging or centralized AdamW.
 
-For a combined pilot, use a **new** root such as `runs/federation-gpu-ane/`, pass `--mode gpu_ane` in every terminal, and use `m4-pro-gpu_ane`, `m4-air-gpu_ane`, `m1-air-gpu_ane`. Prepare/check every combined backend before joining. Leave the old `macreduce federate --execute` command to its existing one-Mac experimental behavior; the new `macreduce federation ...` commands are the remote path.
+Leave the old `macreduce federate --execute` command to its existing one-Mac experimental behavior; the new `macreduce federation ...` commands are the remote path.
 
 Optional: an SSH local forward to an M4 Air coordinator bound to `127.0.0.1` can carry the same gRPC port. In that case workers use `127.0.0.1:LOCAL_PORT`. Plain gRPC binds/resolves only to loopback or Tailscale IPv4, not public/wildcard interfaces. Tailnet transport encrypts traffic and application HMAC authenticates envelopes/checksums; this compatibility protocol is not claiming mutual TLS.
 

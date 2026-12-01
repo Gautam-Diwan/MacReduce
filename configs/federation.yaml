@@ -6,10 +6,12 @@
 # choose one with --data-size 4096, --data-size 12288, or --data-size both (4096 first).
 # Schedule: recipe default, 300-step linear warmup then cosine to 1e-6 over rounds x 32 steps.
 # Tokens/credentials/Tailscale IPs do not belong in this shared file.
-# Modes: gpu (one GPU client per Mac), gpu_ane (block 27 on the Neural Engine), ane (all 28
-# decoder blocks on the Neural Engine; embedding, head, loss and AdamW on the GPU), split (a gpu
-# and an ane client per Mac). Engine clients compute in float16; ANEForge programs are fp16.
-# Coordinator runs on m4-air together with that machine's training worker.
+# Modes: gpu (one GPU client per Mac), gpu_ane (block 27 on the Neural Engine, 27 GPU 4-bit
+# blocks), ane (all 28 decoder blocks on the Neural Engine; embedding, head, loss and AdamW on
+# the GPU), split (a gpu and an ane client per Mac = six Flower identities). Engine clients
+# compute in float16: the ANE dataplane is fp16 on every chip (no fp32/bf16). ane_compress auto
+# streams int4 on M1 (A13) and int8 on M4 (later families). Coordinator runs on m4-air with
+# that machine's training worker. Split on the M1 enables gradient checkpointing (8 GB).
 schema: 1
 mode: gpu
 coordinator: m4-air
@@ -22,8 +24,10 @@ machines:
     weight: 1.0
     gpu_ane:
       compute_dtype: float16
+      ane_compress: auto
     ane:
       compute_dtype: float16
+      ane_compress: auto
   m4-air:
     microbatch: 1
     accumulation: 1
@@ -32,16 +36,28 @@ machines:
     weight: 1.0
     gpu_ane:
       compute_dtype: float16
+      ane_compress: auto
     ane:
       compute_dtype: float16
+      ane_compress: auto
   m1-air:
     microbatch: 1
     accumulation: 1
     grad_checkpoint: false
     compute_dtype: float16
     weight: 1.0
+    gpu_ane:
+      compute_dtype: float16
+      ane_compress: auto
     ane:
       compute_dtype: float16
+      ane_compress: auto
+    # Two full replicas on 8 GB. Unmeasured; a concurrent split preflight on 16 GB used ~7.1 GiB.
+    split:
+      gpu:
+        grad_checkpoint: true
+      ane:
+        grad_checkpoint: true
 training:
   local_steps: 32
   pack_sequences: true

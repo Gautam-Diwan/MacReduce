@@ -589,3 +589,10 @@ Inspected scope: `runs/federation-4096-2026-11-29/m1-air-gpu/data-4096/` (`worke
 - **Unknown:** no `system.jsonl` / `system-summary.json` (energy, GPU%, SoC temp, thermal_state); no `residual.npz`; no terminal log; no MLflow run. Cause of 63–143 s M1 compute spread remains unmeasured.
 - **Inferred:** `idle` with growing byte counters is a quiet Magicsock, not relay. Missing mactop/MLflow is consistent with unset `MACREDUCE_TRACKING_URI` and/or no `mactop` on that Mac, not proven without the terminal log.
 - Evidence: [federation-4096-2026-11-29](../evidence/federation-4096-2026-11-29/README.md) (`worker-m1-air.json`, `tailscale-m1-air.jsonl`). Report, state, roadmap, gaps, heterogeneity, index updated.
+
+## 2026-11-30 — Wire three-Mac GPU+ANE and split on the K=32 recipe
+
+Inspected scope: Edmund's `ane` / `gpu_ane` / `split` plan (decision 0005, Phase 3–4 evidence), ANEForge 0.4.0 `compile(compress=)` and `_targets.native_streams`, [S57](sources/S57.md), [S94](sources/S94.md), federation `tracking.py` / `flower.py` (sampler gated on MLflow).
+
+- **Decided:** [0006](decisions/0006-three-mac-gpu-ane-and-split.md). Combined = 27 GPU 4-bit blocks + block 27 on ANE. ANE compute fp16 on every chip (no M1 fp32 dataplane). `ane_compress: auto` → int4 on A13, int8 on later families. Split = six clients; M1 checkpoints. Sampler + `steps.jsonl` without MLflow; one mactop per Mac.
+- **Not measured:** three-Mac `gpu_ane` or `split` run; compressed vs dense ANE bake step time; M1 8 GB split fit.

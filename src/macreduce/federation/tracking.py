@@ -10,13 +10,17 @@ those series are absent, not zero.
 
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import json
 import os
 import queue
 import shutil
 import subprocess
+import tempfile
 import threading
 import time
+from collections import deque
 from datetime import datetime
 from pathlib import Path
 
@@ -203,23 +207,40 @@ def mactop_row(line: str) -> dict | None:
     return row
 
 
-class SystemSampler:
-    """mactop every 2 s (power, thermals, GPU, memory, network) into system.jsonl and MLflow."""
+_WINDOW = 15
+_WINDOW_KEYS = (
+    "sys/power_total_w", "sys/power_gpu_w", "sys/power_ane_w", "sys/gpu_active_pct",
+    "sys/memory_used_gb", "sys/soc_temp_c", "sys/thermal_level",
+)
 
-    def __init__(self, directory: Path, tracker: Tracker | None = None):
+
+class SystemSampler:
+    """mactop every 2 s (power, thermals, GPU, ANE, memory, network) into system.jsonl and MLflow."""
+
+    def __init__(self, directory: Path, tracker: Tracker | None = None, *, machine: str = "host"):
         self.path = Path(directory) / "system.jsonl"
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.tracker = tracker
+        self.machine = machine
         self.energy_j = 0.0
         self.samples = 0
         self.status = "not started"
         self._last = None
         self._lock = threading.Lock()
+        self._recent: deque = deque(maxlen=_WINDOW)
         self._process = None
         self._thread = None
+        self._lockfile = None
         self._started = time.time()
 
     def start(self):
+        if not self._claim_machine():
+            self.status = "shared: another mactop on this Mac"
+            tqdm.write("system metrics shared with the other process on this Mac; "
+                       "this worker will not start a second mactop")
+            if self.tracker is not None:
+                self.tracker.tags({"telemetry.mactop": self.status})
+            return self
         binary = shutil.which("mactop")
         if binary is None:
             self.status = "unavailable: mactop not on PATH (brew install mactop)"
@@ -238,9 +259,31 @@ class SystemSampler:
             self.tracker.tags({"telemetry.mactop": "running", "telemetry.sample_ms": SAMPLE_MS})
         return self
 
+    def _claim_machine(self) -> bool:
+        path = Path(tempfile.gettempdir()) / f"macreduce-mactop-{self.machine}.lock"
+        handle = path.open("a")
+        try:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            handle.close()
+            return False
+        self._lockfile = handle
+        return True
+
     def joules(self) -> float | None:
         with self._lock:
             return self.energy_j if self.samples >= 2 else None
+
+    def window(self) -> dict:
+        """Means over the last ~30 s of samples. Missing series stay absent, not zero."""
+        with self._lock:
+            rows = list(self._recent)
+        out = {}
+        for key in _WINDOW_KEYS:
+            values = [row[key] for row in rows if row.get(key) is not None]
+            if values:
+                out["sys_" + key.split("/", 1)[1]] = sum(values) / len(values)
+        return out
 
     def _read(self):
         pending, flushed = [], time.monotonic()
@@ -256,6 +299,7 @@ class SystemSampler:
                     self._last = (row["t"], power)
                     self.samples += 1
                     row["sys/energy_total_j"] = self.energy_j if self.samples >= 2 else None
+                    self._recent.append(row)
                 log.write(json.dumps(row) + "\n")
                 pending.append(row)
                 if time.monotonic() - flushed >= FLUSH_S:
@@ -288,6 +332,11 @@ class SystemSampler:
             self.status = "stopped" if self.samples else "no samples (another mactop running?)"
         if self.tracker is not None:
             self.tracker.tags({"telemetry.mactop": self.status})
+        if self._lockfile is not None:
+            with contextlib.suppress(OSError):
+                fcntl.flock(self._lockfile.fileno(), fcntl.LOCK_UN)
+            self._lockfile.close()
+            self._lockfile = None
         summary = {"status": self.status, "samples": self.samples,
                    "energy_total_j": self.joules(),
                    "seconds": time.time() - self._started, "scope": "system-wide (mactop)"}

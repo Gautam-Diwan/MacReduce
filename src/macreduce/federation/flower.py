@@ -237,25 +237,30 @@ class PersistentClient(Client):
             raise ValueError("worker optimizer/sampler state does not match the global version")
         return body
 
-    def _track(self, run_id: str):
-        if self.tracking_uri is None or self.tracker is not None:
-            return
+    def _observe(self, run_id: str):
         from .tracking import SystemSampler, Tracker
 
-        self.tracker = Tracker(self.tracking_uri, run_id, "worker", self.plan, client=self.name)
-        self.sampler = SystemSampler(self.root, self.tracker).start()
+        if self.tracker is None and self.tracking_uri is not None:
+            self.tracker = Tracker(self.tracking_uri, run_id, "worker", self.plan, client=self.name)
+        if self.sampler is None:
+            self.sampler = SystemSampler(
+                self.root, self.tracker, machine=self.spec["machine"]).start()
 
     def close_tracking(self, status="FINISHED"):
         summary = self.sampler.stop() if self.sampler is not None else None
         if summary is not None:
             atomic_write(self.root / "system-summary.json", json.dumps(summary).encode())
         if self.tracker is not None:
-            for name in ("worker.json", "system-summary.json", "tailscale.jsonl"):
+            for name in ("worker.json", "system-summary.json", "system.jsonl",
+                         "steps.jsonl", "tailscale.jsonl"):
                 self.tracker.artifact(self.root / name)
             self.tracker.close(status)
         self.tracker = self.sampler = None
 
     def _log_round(self, current, metrics, steps, extra):
+        with (self.root / "steps.jsonl").open("a") as log:
+            for row in steps:
+                log.write(json.dumps({"round": current, **row}, allow_nan=False) + "\n")
         if self.tracker is None:
             return
         series = []
@@ -281,7 +286,7 @@ class PersistentClient(Client):
 
     def get_properties(self, ins):
         body = self._request(ins.config, "hello")
-        self._track(body["run_id"])
+        self._observe(body["run_id"])
         response = {**body, "op": "ready", "client": self.name,
                     "device": self.spec["device"], "backend_ready": True}
         _say(f"{self.name}: hello version {body['version']}/{self.plan['rounds']}")
@@ -330,6 +335,12 @@ class PersistentClient(Client):
                 np.savez(directory / "residual.npz", **self.residual)
                 metrics = {**metrics, "client": self.name, "wire": self.plan["wire"],
                            "encoded_bytes": len(raw), "encode_s": encode_s}
+                if self.sampler is not None:
+                    metrics.update({key: value for key, value in self.sampler.window().items()
+                                    if value is not None})
+                    later = self.sampler.joules()
+                    if joules is not None and later is not None:
+                        metrics["energy_j"] = later - joules
                 extra = {"round/checkpoint_s": time.perf_counter() - save_started,
                          "round/delta_norm": _norm(delta),
                          "round/ef_residual_norm": _norm(self.residual) if self.residual else None,
@@ -578,6 +589,13 @@ class FixedCohort(FedAvg):
                     "peak_memory_bytes": receipt["metrics"]["peak_memory_bytes"],
                     "process_maxrss_bytes": receipt["metrics"].get("process_maxrss_bytes"),
                     "compute_dtype": (receipt["metrics"].get("placement") or {}).get("compute_dtype"),
+                    "ane_compress": (receipt["metrics"].get("placement") or {}).get("ane_compress"),
+                    "energy_j": receipt["metrics"].get("energy_j"),
+                    "sys_gpu_active_pct": receipt["metrics"].get("sys_gpu_active_pct"),
+                    "sys_power_gpu_w": receipt["metrics"].get("sys_power_gpu_w"),
+                    "sys_power_ane_w": receipt["metrics"].get("sys_power_ane_w"),
+                    "sys_memory_used_gb": receipt["metrics"].get("sys_memory_used_gb"),
+                    "sys_soc_temp_c": receipt["metrics"].get("sys_soc_temp_c"),
                 }
                 for name, (_, receipt) in updates.items()
             },

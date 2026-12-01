@@ -148,12 +148,15 @@ class ResidentLoraClient:
         }, use_dora=False)
         apply_compute_dtype(self.model, mx, self.spec["compute_dtype"])
         if engine:
-            from macreduce.ane.stack import enable_ane_suffix
-
             # gpu_ane keeps blocks 0-26 on the GPU; ane runs every decoder block on the engine.
             # Embedding, final norm, head, loss and AdamW stay on the GPU in both.
+            from macreduce.ane.policy import resolve_ane_compress
+            from macreduce.ane.stack import enable_ane_suffix
+
             blocks = 1 if self.spec["device"] == "gpu_ane" else len(self.model.layers)
-            enable_ane_suffix(self.model, self.plan["max_seq_length"], layers=blocks)
+            compress = resolve_ane_compress(self.spec.get("ane_compress"))
+            enable_ane_suffix(self.model, self.plan["max_seq_length"], layers=blocks,
+                              compress=compress)
         if self.spec["grad_checkpoint"]:
             grad_checkpoint(self.model.layers[0])
         schedule = resolve_schedule(recipe["lr_schedule"], self.plan["learning_rate"],
@@ -194,6 +197,7 @@ class ResidentLoraClient:
         engine = self.model.model._ane_stack
         return {"device": self.spec["device"], "compute_dtype": self.spec["compute_dtype"],
                 "ane_mask": "0x4", "suffix_layers": engine.suffix_layers, "gpu_blocks": engine.cut,
+                "ane_compress": engine.compress,
                 "forward_calls": engine.calls["forward"], "backward_calls": engine.calls["backward"],
                 "backward_retries": sum(stats.backward_retries for stats in engine.stats)}
 

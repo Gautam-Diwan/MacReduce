@@ -308,6 +308,24 @@ def test_engine_clients_need_float16_and_split_pairs_gpu_with_ane(tmp_path):
     assert len(load_plan(path, "gpu")["clients"]) == 3
 
 
+def test_gpu_ane_and_split_keep_k32_and_chip_compress():
+    combined = load_plan(Path("configs/federation.yaml"), "gpu_ane")
+    assert len(combined["clients"]) == 3
+    assert combined["local_steps"] == 32 and combined["rounds"] == 25
+    assert {row["id"] for row in combined["clients"]} == {
+        "m4-pro-gpu_ane", "m4-air-gpu_ane", "m1-air-gpu_ane"}
+    assert {row["ane_compress"] for row in combined["clients"]} == {"auto"}
+    assert {row["compute_dtype"] for row in combined["clients"]} == {"float16"}
+    split = load_plan(Path("configs/federation.yaml"), "split")
+    assert len(split["clients"]) == 6 and split["local_steps"] == 32
+    m1 = [row for row in split["clients"] if row["machine"] == "m1-air"]
+    assert all(row["grad_checkpoint"] is True for row in m1)
+    m4 = [row for row in split["clients"] if row["machine"] != "m1-air"]
+    assert all(row["grad_checkpoint"] is False for row in m4)
+    assert all(row["ane_compress"] == "auto" for row in split["clients"] if row["device"] == "ane")
+    assert all(row["ane_compress"] is None for row in split["clients"] if row["device"] == "gpu")
+
+
 def test_tailscale_status_classifies_direct_derp_and_drops_addresses():
     snapshot = summarize_tailscale({
         "BackendState": "Running",

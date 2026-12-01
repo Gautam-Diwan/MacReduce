@@ -74,10 +74,12 @@ def ane_stats() -> dict:
         "compile_seconds": engine.compile_seconds,
         "layers": [stats.as_dict() for stats in engine.stats],
         "summary": engine.summary,
+        "ane_compress": engine.compress,
     }
 
 
-def enable_ane_suffix(model, max_seq_length: int, *, layers: int = 1, buckets=None) -> dict:
+def enable_ane_suffix(model, max_seq_length: int, *, layers: int = 1, buckets=None,
+                      compress: str | None = None) -> dict:
     """
     Compile the last ``layers`` decoder blocks for the Neural Engine and patch Qwen.
 
@@ -95,13 +97,13 @@ def enable_ane_suffix(model, max_seq_length: int, *, layers: int = 1, buckets=No
     lengths = _bucket_lengths(int(max_seq_length), shorter)
     existing = getattr(inner, "_ane_stack", None)
     if existing is not None:
-        wanted = (count, int(max_seq_length), lengths)
-        have = (existing.suffix_layers, existing.max_seq, existing.lengths)
+        wanted = (count, int(max_seq_length), lengths, compress)
+        have = (existing.suffix_layers, existing.max_seq, existing.lengths, existing.compress)
         if wanted != have:
             msg = f"the neural engine stack is already compiled as {have}, not {wanted}"
             raise RuntimeError(msg)
         return ane_stats()
-    engine = SuffixEngine(model, max_seq_length, count, lengths)
+    engine = SuffixEngine(model, max_seq_length, count, lengths, compress=compress)
     engine.compile()
     _ENGINE = engine
     inner._ane_stack = engine
@@ -112,7 +114,8 @@ def enable_ane_suffix(model, max_seq_length: int, *, layers: int = 1, buckets=No
 class SuffixEngine:
     """A forward and a backward program per trailing decoder block, per sequence bucket."""
 
-    def __init__(self, model, max_seq_length: int, layers: int = 1, lengths=None):
+    def __init__(self, model, max_seq_length: int, layers: int = 1, lengths=None,
+                 compress: str | None = None):
         args = model.model.args
         self.model = model
         self.max_seq = int(max_seq_length)
@@ -138,6 +141,7 @@ class SuffixEngine:
         self.compile_seconds: float | None = None
         self.summary = ""
         self.calls = {"forward": 0, "backward": 0}
+        self.compress = compress
         self._reported: set[str] = set()
 
     def compile(self) -> None:
@@ -208,7 +212,9 @@ class SuffixEngine:
         for length in sorted(self.buckets, reverse=True):
             try:
                 cos, sin = rope_tables(length, self.head_dim, self.rope_base, self.rope_scaling)
-                program = BlockProgram.build(af, spec, length, self.dim, self._block_cfg(), cos, sin)
+                program = BlockProgram.build(
+                    af, spec, length, self.dim, self._block_cfg(), cos, sin,
+                    compress=self.compress)
             except Exception as exc:
                 if length == self.max_seq:
                     msg = (
