@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "scope": "Completed M1 GPU and hybrid baselines only; derived summaries and normalized configs, no training rerun",
+  "source_revision": "e0e694b916db352a9cd43c54941ffda3157859c1",
+  "artifacts": [
+    {
+      "path": "configs/M1_8GB/gpu_baseline.yaml",
+      "sha256": "12d011fa11c0fd4e4524fd4ef3872f0bc18978568d719697b53754fd704c56ec",
+      "bytes": 1343,
+      "kind": "normalized recorded config",
+      "source_path": "evidence/M1_8GB/gpu/2026-11-10T15-15-52/config.yaml",
+      "source_sha256": "28651476d7721d9cd614b069f949bf10f8efe87a03be29196d8ef18bafeaf9db",
+      "derivation": "Preserve recorded recipe, resource policy and resume step; make absolute local paths project-relative; omit hybrid validation-report path (documented in report)."
+    },
+    {
+      "path": "evidence/M1_8GB/completed-baselines/summaries/gpu.json",
+      "sha256": "c3b493bf14040275cb9f2eb5765ab77685844943248573bdeaa9633e745134ca",
+      "bytes": 2668,
+      "kind": "derived result summary",
+      "source_path": "evidence/M1_8GB/gpu/2026-11-10T15-15-52/result.json",
+      "source_sha256": "d93b56c068e61aabddaa94ea7cd40e8d3dc7e4e3fab03f3c8ab89bc878af4505",
+      "derivation": "Select completed metrics and recipe; omit personal paths, train-loss history, raw telemetry and unvalidated energy totals. Retain resume/timing scope; read final checkpoint and supervisor metadata for completion."
+    },
+    {
+      "path": "evidence/M1_8GB/completed-baselines/validation/gpu.json",
+      "sha256": "53b8c481519eeb80389aba740ad3acaa653be577d23af3e394ca90c2f95570a0",
+      "bytes": 724,
+      "kind": "validation series",
+      "source_path": "evidence/M1_8GB/gpu/2026-11-10T15-15-52/result.json",
+      "source_sha256": "d93b56c068e61aabddaa94ea7cd40e8d3dc7e4e3fab03f3c8ab89bc878af4505",
+      "derivation": "Copy all saved validation rows without changing their numeric values; no missing earlier history is reconstructed."
+    },
+    {
+      "path": "evidence/M1_8GB/completed-baselines/figures/gpu-validation-perplexity.png",
+      "sha256": "3f6bddf8f70ca795f1650f4ec132192c32705b9fc3764f52fbbd2de7167521da",
+      "bytes": 35442,
+      "kind": "original validation plot",
+      "source_path": "evidence/M1_8GB/gpu/2026-11-10T15-15-52/figures/perplexity.png",
+      "source_sha256": "3f6bddf8f70ca795f1650f4ec132192c32705b9fc3764f52fbbd2de7167521da",
+      "derivation": "Byte-for-byte copy of the completed run validation-perplexity figure."
+    },
+    {
+      "path": "configs/M1_8GB/gpu_ane_baseline.yaml",
+      "sha256": "5b38a95f3aa79fbcf77d78bd36affdde0c4f66618adc2b142cd1e849bed0c477",
+      "bytes": 1360,
+      "kind": "normalized recorded config",
+      "source_path": "evidence/M1_8GB/gpu_ane/2026-11-10T22-28-06/config.yaml",
+      "source_sha256": "054aed3e62f6578f8be172b60704ee2c42d87255b0755b713b4ccbc94d2ff1c0",
+      "derivation": "Preserve recorded recipe, resource policy and resume step; make absolute local paths project-relative; omit hybrid validation-report path (documented in report)."
+    },
+    {
+      "path": "evidence/M1_8GB/completed-baselines/summaries/gpu_ane.json",
+      "sha256": "7912d140b8c0876147b1d0d43f2ecf0a5b6985772f1e0e6a0571790dfa1adc98",
+      "bytes": 2937,
+      "kind": "derived result summary",
+      "source_path": "evidence/M1_8GB/gpu_ane/2026-11-10T22-28-06/result.json",
+      "source_sha256": "242e7edc8e8379fbe09608f77c248c0bb7dfb459f68d779c9b5634851b49a05a",
+      "derivation": "Select completed metrics and recipe; omit personal paths, train-loss history, raw telemetry and unvalidated energy totals. Retain resume/timing scope; read final checkpoint and supervisor metadata for completion."
+    },
+    {
+      "path": "evidence/M1_8GB/completed-baselines/validation/gpu_ane.json",
+      "sha256": "ba45f37837e8e747dcf1f8c91195fa3199211b368bec87a94ecc05dff86aed1a",
+      "bytes": 722,
+      "kind": "validation series",
+      "source_path": "evidence/M1_8GB/gpu_ane/2026-11-10T22-28-06/result.json",
+      "source_sha256": "242e7edc8e8379fbe09608f77c248c0bb7dfb459f68d779c9b5634851b49a05a",
+      "derivation": "Copy all saved validation rows without changing their numeric values; no missing earlier history is reconstructed."
+    },
+    {
+      "path": "evidence/M1_8GB/completed-baselines/figures/gpu_ane-validation-perplexity.png",
+      "sha256": "ba374c0dde3ef48762cb302c2a74a3fa3f4bd13336e9160b920d5ac41f2aef14",
+      "bytes": 36759,
+      "kind": "original validation plot",
+      "source_path": "evidence/M1_8GB/gpu_ane/2026-11-10T22-28-06/figures/perplexity.png",
+      "source_sha256": "ba374c0dde3ef48762cb302c2a74a3fa3f4bd13336e9160b920d5ac41f2aef14",
+      "derivation": "Byte-for-byte copy of the completed run validation-perplexity figure."
+    }
+  ]
+}
