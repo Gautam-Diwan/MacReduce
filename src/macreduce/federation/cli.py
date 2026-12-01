@@ -23,10 +23,11 @@ FEDERATION_SERVER_ENV = "MACREDUCE_FEDERATION_SERVER"
 def add_parser(sub):
     parser = sub.add_parser("federation", help="Flower-based federation over Tailscale")
     actions = parser.add_subparsers(dest="federation_action", required=True)
-    for action in ("plan", "prepare", "check", "coordinator", "worker", "local"):
+    for action in ("plan", "prepare", "check", "coordinator", "worker", "local", "evaluate"):
         command = actions.add_parser(action)
         command.add_argument("--config", default="configs/federation.yaml")
-        command.add_argument("--mode", choices=list(MODES))
+        command.add_argument("--mode", choices=list(MODES),
+                             help="gpu, gpu_ane, ane, or split (local uses one client from that cohort)")
         command.add_argument("--data", default="data/wikitext-2-raw-v1")
         command.add_argument("--data-size", help=DATA_SIZE_HELP)
         if action in {"plan", "check"}:
@@ -41,9 +42,13 @@ def add_parser(sub):
         if action in {"coordinator", "worker", "local"}:
             command.add_argument("--tracking-uri", default=os.environ.get("MACREDUCE_TRACKING_URI"),
                                  help="MLflow server, e.g. http://m4-air:5050 (env MACREDUCE_TRACKING_URI)")
+        if action in {"local", "evaluate"}:
+            command.add_argument(
+                "--client",
+                help="identity in this mode (default: the coordinator Mac's only client; "
+                     "split needs m4-air-gpu or m4-air-ane)",
+            )
         if action == "local":
-            command.add_argument("--client", default="m4-air-gpu",
-                                 help="this Mac's GPU client id (dtype/compile/shard from federation.yaml)")
             command.add_argument(
                 "--control", choices=list(CONTROLS), default="equal-steps",
                 help="equal-steps: union, federated round count; equal-tokens: union, "
@@ -51,6 +56,12 @@ def add_parser(sub):
             )
             command.add_argument("--output", required=True)
             command.add_argument("--resume", action="store_true")
+        if action == "evaluate":
+            command.add_argument("--output", required=True)
+            command.add_argument(
+                "--replace", action="store_true",
+                help="drop evaluations.jsonl and re-score every due snapshot on this mode's device",
+            )
         if action == "coordinator":
             command.add_argument("--host", default="tailscale", help="tailscale, Tailscale IPv4, or loopback")
             command.add_argument("--port", type=int, default=8765)
@@ -234,20 +245,32 @@ def execute(args, get_token):
     plans = [load_plan(Path(args.config), args.mode, size) for size in sizes]
     results = []
     if action == "local":
-        from .local import run_centralized
+        from .local import local_client_id, run_centralized
 
         for plan in plans:
-            if plan["mode"] != "gpu":
-                raise ValueError("the packed single-Mac control is GPU-only; refuse gpu_ane/ane/split")
-            spec = client_spec(plan, args.client)
-            if spec["device"] != "gpu":
-                raise ValueError("--client must be a gpu identity for the centralized control")
+            spec = client_spec(plan, local_client_id(plan, args.client))
             output = phase_directory(args.output, plan)
             results.append(run_centralized(
                 output, plan, spec, _records(args, plan), Path(args.data),
                 resume=args.resume, tracking_uri=args.tracking_uri,
                 control=args.control))
         result = {"phases": results, "scope": results[0]["scope"]}
+    elif action == "evaluate":
+        from .evaluate import score_committed
+        from .local import configure_control, local_client_id
+
+        for plan in plans:
+            spec = client_spec(plan, local_client_id(plan, args.client))
+            output = phase_directory(args.output, plan)
+            if not (output / "state.json").exists():
+                msg = f"no state.json in {output}; wait for the trainer to commit"
+                raise ValueError(msg)
+            meta = json.loads((output / "state.json").read_text())
+            configured = meta.get("plan") or configure_control(
+                plan, (meta.get("receipts") or {}).get("0", {}).get("control") or "equal-steps")
+            results.append(score_committed(
+                output, configured, Path(args.data), spec, replace=args.replace))
+        result = {"phases": results, "scope": "packed-local eval on the training placement"}
     elif action in {"coordinator", "worker"}:
         secret = get_token()
         # Keep optional upstream analytics off the critical training/network path.

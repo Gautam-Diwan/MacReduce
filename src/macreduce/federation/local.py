@@ -6,7 +6,7 @@ import json
 import time
 from pathlib import Path
 
-from .plan import data_identity
+from .plan import client_spec, data_identity
 from .state import RunState
 
 CONTROLS = ("equal-steps", "equal-tokens", "one-shard")
@@ -41,6 +41,19 @@ def configure_control(plan: dict, control: str) -> dict:
     return configured
 
 
+def local_client_id(plan: dict, client: str | None) -> str:
+    """Coordinator Mac identity in ``plan``. Split has two; pass ``--client`` explicitly."""
+    if client:
+        return client_spec(plan, client)["id"]
+    coordinator = plan["coordinator"]
+    matches = [row["id"] for row in plan["clients"] if row["machine"] == coordinator]
+    if len(matches) == 1:
+        return matches[0]
+    msg = (f"{plan['mode']} has {len(matches)} clients on {coordinator}; "
+           "pass --client, e.g. m4-air-gpu or m4-air-ane")
+    raise ValueError(msg)
+
+
 def append_round(root: Path, row: dict) -> None:
     path = Path(root) / "rounds.jsonl"
     with path.open("a") as handle:
@@ -50,7 +63,7 @@ def append_round(root: Path, row: dict) -> None:
 def run_centralized(output: Path, plan: dict, spec: dict, records: list[dict], data_dir: Path,
                     *, resume: bool, tracking_uri: str | None, control: str = "equal-steps") -> dict:
     from .backend import ResidentLoraClient
-    from .evaluate import Evaluator
+    from .evaluate import EvalSession, due, score_due
 
     plan = configure_control(plan, control)
     partition = plan["partition"]
@@ -89,10 +102,24 @@ def run_centralized(output: Path, plan: dict, spec: dict, records: list[dict], d
 
     sampler = SystemSampler(root, tracker, machine=spec["machine"]).start()
     tracking = None if tracker is None else (tracking_uri, tracker.run_id)
-    evaluator = Evaluator(root, plan, data_dir, tracking=tracking)
-    evaluator.start()
+    session = EvalSession(root=root, plan=plan, data_dir=data_dir, tracking=tracking, spec=spec)
+    prepared = False
+
+    def score_version(version: int, adapter: dict | None) -> None:
+        nonlocal prepared
+        if not due(plan, version):
+            return
+        if not prepared:
+            session.prepare(backend.tokenizer)
+            prepared = True
+        backend.model.eval()
+        try:
+            score_due(session, version, backend.model, adapter)
+        finally:
+            backend.model.train()
+
     if state.version == 0:
-        evaluator.submit(0, state.adapter)
+        score_version(0, state.adapter)
     try:
         while state.version < plan["rounds"]:
             started = time.perf_counter()
@@ -123,11 +150,9 @@ def run_centralized(output: Path, plan: dict, spec: dict, records: list[dict], d
                         ("train/loss", step["loss"], step["update"], step["t"])
                         for step in backend.last_steps
                     ])
-            evaluator.submit(state.version, after)
-        print("waiting for queued evaluations (full validation + test take about 20 minutes "
-              "on the M4 Air)", flush=True)
-        evaluator.close()
-        print(f"evaluations written to {root / 'evaluations.jsonl'}", flush=True)
+            score_version(state.version, after)
+        print(f"evaluations written to {root / 'evaluations.jsonl'} "
+              f"(device={spec['device']})", flush=True)
         summary = sampler.stop()
         (root / "system-summary.json").write_text(json.dumps(summary) + "\n")
         if tracker is not None:
@@ -136,7 +161,6 @@ def run_centralized(output: Path, plan: dict, spec: dict, records: list[dict], d
                 tracker.artifact(root / name)
             tracker.close("FINISHED")
     except BaseException:
-        evaluator.terminate()
         sampler.stop()
         if tracker is not None:
             tracker.close("FAILED")
@@ -148,4 +172,5 @@ def run_centralized(output: Path, plan: dict, spec: dict, records: list[dict], d
         "rounds": plan["rounds"], "local_steps": plan["local_steps"],
         "packed_rows": packed, "train_lines": len(backend.records), "output": str(root),
         "scope": "packed single-Mac control; no Flower, no FedAvg, no int8 wire",
+        "client": spec["id"], "device": spec["device"],
     }

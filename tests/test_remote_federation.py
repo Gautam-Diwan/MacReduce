@@ -27,8 +27,8 @@ from macreduce.federation.backend import (
     packed_rows,
     sample_indices,
 )
-from macreduce.federation.evaluate import Evaluator, due, recorded
-from macreduce.federation.local import configure_control
+from macreduce.federation.evaluate import Evaluator, due, eval_client_spec, recorded
+from macreduce.federation.local import configure_control, local_client_id
 from macreduce.federation.plan import (
     bind_address,
     data_sizes,
@@ -192,7 +192,7 @@ def test_data_presets_and_evaluation_are_validated(tmp_path):
         load_plan(path)
 
 
-def _fake_evaluations(_plan, _data_dir, root, jobs, _tracking):
+def _fake_evaluations(_plan, _data_dir, root, jobs, _tracking, _spec=None):
     with (Path(root) / "evaluations.jsonl").open("a") as log:
         while (job := jobs.get()) is not None:
             for split, batches in job["jobs"]:
@@ -200,7 +200,7 @@ def _fake_evaluations(_plan, _data_dir, root, jobs, _tracking):
                                       "batches": batches}) + "\n")
 
 
-def _crash(_plan, _data_dir, _root, _jobs, _tracking):
+def _crash(_plan, _data_dir, _root, _jobs, _tracking, _spec=None):
     raise SystemExit(3)
 
 
@@ -219,6 +219,22 @@ def test_evaluator_records_due_versions_and_skips_recorded(tmp_path):
     resumed.start()
     assert resumed.resubmit(4) == []
     resumed.close()
+
+
+def test_eval_client_spec_defaults_to_gpu_and_keeps_engine_spec():
+    config = plan("ane")
+    gpu = eval_client_spec(config, None)
+    assert gpu["device"] == "gpu"
+    ane = next(row for row in config["clients"] if row["device"] == "ane")
+    assert eval_client_spec(config, ane)["device"] == "ane"
+
+
+def test_evaluator_spawn_forwards_engine_spec(tmp_path):
+    config = plan("ane")
+    spec = next(row for row in config["clients"] if row["device"] == "ane")
+    evaluator = Evaluator(tmp_path, config, tmp_path, target=_fake_evaluations, spec=spec)
+    assert evaluator.process._args[-1]["device"] == "ane"
+    evaluator.terminate()
 
 
 def test_dead_evaluator_is_an_error_not_a_skipped_metric(tmp_path):
@@ -291,6 +307,15 @@ def test_local_controls_match_federated_steps_or_tokens():
     assert due(matched, 75) == [("validation", 40), ("validation", -1), ("test", -1)]
     with pytest.raises(ValueError, match="control must be"):
         configure_control(config, "union")
+    combined = load_plan(Path("configs/federation.yaml"), "gpu_ane")
+    assert configure_control(combined, "equal-tokens")["rounds"] == 75
+    split = load_plan(Path("configs/federation.yaml"), "split")
+    assert configure_control(split, "equal-tokens")["rounds"] == 150
+    assert local_client_id(combined, None) == "m4-air-gpu_ane"
+    assert local_client_id(load_plan(Path("configs/federation.yaml"), "ane"), None) == "m4-air-ane"
+    assert local_client_id(split, "m4-air-ane") == "m4-air-ane"
+    with pytest.raises(ValueError, match="pass --client"):
+        local_client_id(split, None)
 
 
 def test_engine_clients_need_float16_and_split_pairs_gpu_with_ane(tmp_path):

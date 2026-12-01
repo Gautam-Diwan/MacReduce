@@ -1,10 +1,12 @@
 """
-Held-out perplexity of committed global adapters, in a separate process.
+Held-out perplexity of committed adapters.
 
 Scoring is the single-Mac convention: mlx-lm ``evaluate`` over WikiText-2 lines,
-batch 8, token-weighted mean loss. The base keeps its loaded dtype, as in the
-single-Mac reference. Periodic checks use a fixed seeded subset of validation
-batches; the final version is scored on the full validation and test splits.
+batch 8, token-weighted mean loss. Packed local uses the training client's
+placement (GPU, GPU+ANE, or ANE). The Flower coordinator still scores on GPU so
+federated perplexity stays comparable across modes. Periodic checks use a fixed
+seeded subset of validation batches; the final version is scored on the full
+validation and test splits.
 """
 
 from __future__ import annotations
@@ -42,16 +44,64 @@ def recorded(root: Path) -> set[tuple[int, str, int]]:
     return {(row["version"], row["split"], row["batches"]) for row in rows}
 
 
+def snapshot_path(root: Path, version: int) -> Path:
+    return Path(root) / "eval" / f"adapter-{version:06d}.npz"
+
+
+def write_snapshot(root: Path, version: int, adapter: dict | None) -> Path | None:
+    path = snapshot_path(root, version)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if adapter is not None and not path.exists():
+        atomic_write(path, pack_adapter(adapter))
+    return path if path.exists() else None
+
+
+def eval_client_spec(plan: dict, spec: dict | None) -> dict:
+    """Placement used to score. ``None`` is GPU (coordinator / comparable federated ppl)."""
+    if spec is not None:
+        return spec
+    return {**plan["clients"][0], "device": "gpu", "grad_checkpoint": False}
+
+
+def load_eval_model(plan: dict, spec: dict):
+    """Load Qwen + LoRA; engine modes compile the same suffix as training (forward used here)."""
+    import mlx.core as mx
+    from mlx_lm.tuner.utils import linear_to_lora_layers
+    from mlx_lm.utils import load
+
+    from .backend import apply_compute_dtype
+
+    mx.set_default_device(mx.gpu)
+    model, tokenizer = load(plan["model"], revision=plan["model_revision"])
+    model.freeze()
+    recipe = plan["recipe"]
+    linear_to_lora_layers(model, -1, {"rank": recipe["rank"], "scale": recipe["scale"],
+                                      "dropout": recipe["dropout"]}, use_dora=False)
+    apply_compute_dtype(model, mx, spec["compute_dtype"])
+    if spec["device"] in {"gpu_ane", "ane"}:
+        from macreduce.ane.policy import resolve_ane_compress
+        from macreduce.ane.stack import enable_ane_suffix
+
+        blocks = 1 if spec["device"] == "gpu_ane" else len(model.layers)
+        enable_ane_suffix(model, plan["max_seq_length"], layers=blocks,
+                          compress=resolve_ane_compress(spec.get("ane_compress")))
+    model.eval()
+    mx.eval(model.parameters())
+    return model, tokenizer
+
+
 class Evaluator:
-    def __init__(self, root: Path, plan: dict, data_dir: Path, target=None, tracking=None):
+    def __init__(self, root: Path, plan: dict, data_dir: Path, target=None, tracking=None,
+                 spec=None):
         self.root, self.plan = Path(root), plan
+        self.spec = spec
         self.snapshots = self.root / "eval"
         self.snapshots.mkdir(parents=True, exist_ok=True)
         context = multiprocessing.get_context("spawn")
         self.jobs = context.Queue()
         self.process = context.Process(
             target=target or serve_jobs, daemon=True,
-            args=(plan, str(data_dir), str(self.root), self.jobs, tracking))
+            args=(plan, str(data_dir), str(self.root), self.jobs, tracking, spec))
 
     def start(self):
         self.process.start()
@@ -69,10 +119,8 @@ class Evaluator:
                 if (version, split, batches) not in done]
         if not jobs:
             return []
-        path = self.snapshots / f"adapter-{version:06d}.npz"
-        if adapter is not None and not path.exists():
-            atomic_write(path, pack_adapter(adapter))
-        if not path.exists():
+        path = write_snapshot(self.root, version, adapter)
+        if path is None:
             return []
         self._require_alive()
         self.jobs.put({"version": version, "file": path.name, "jobs": jobs})
@@ -100,80 +148,164 @@ def _metric_name(split: str, batches: int) -> str:
     return f"eval/{'val' if split == 'validation' else split}{'_subset' if batches != -1 else ''}"
 
 
-def serve_jobs(plan: dict, data_dir: str, root: str, jobs, tracking=None):
-    import mlx.core as mx
-    from mlx_lm.tuner.datasets import CacheDataset, load_dataset
-    from mlx_lm.tuner.trainer import evaluate, iterate_batches
-    from mlx_lm.tuner.utils import linear_to_lora_layers
-    from mlx_lm.utils import load
-    from tqdm import tqdm
+def _placement_fields(spec: dict) -> dict:
+    return {"device": spec["device"], "compute_dtype": spec.get("compute_dtype")}
 
-    from macreduce.train.finetune import SPLITS, _namespace, perplexity
 
-    mx.set_default_device(mx.gpu)
-    model, tokenizer = load(plan["model"], revision=plan["model_revision"])
-    model.freeze()
-    recipe = plan["recipe"]
-    linear_to_lora_layers(model, -1, {"rank": recipe["rank"], "scale": recipe["scale"],
-                                      "dropout": recipe["dropout"]}, use_dora=False)
-    args = _namespace(Path(data_dir), Path(root) / "eval" / "unused", iters=1, epochs=1,
-                      test_batches=-1, batch_size=EVAL_BATCH_SIZE,
-                      max_seq_length=plan["max_seq_length"],
-                      learning_rate=plan["learning_rate"], seed=plan["seed"],
-                      grad_accumulation_steps=1, val_batches=-1, recipe=recipe)
-    args.train, args.test = False, True
-    _, valid, test = load_dataset(args, tokenizer)
-    splits = {"validation": CacheDataset(valid), "test": CacheDataset(test)}
-    hashes = {name: hashlib.sha256((Path(data_dir) / SPLITS[name]).read_bytes()).hexdigest()
-              for name in splits}
-    tqdm.write(f"evaluator ready: validation {len(valid)} lines, test {len(test)} lines")
-    client = None
-    if tracking is not None:
-        from .tracking import _quiet_client
+class EvalSession:
+    """Cached WikiText loaders; scores an already-placed model."""
 
-        client = _quiet_client()(tracking_uri=tracking[0])
-    log = Path(root) / "evaluations.jsonl"
-    while (job := jobs.get()) is not None:
-        raw = (Path(root) / "eval" / job["file"]).read_bytes()
-        model.load_weights([(k, mx.array(v)) for k, v in unpack_adapter(raw).items()], strict=False)
-        mx.eval(model.parameters())
-        for split, batches in job["jobs"]:
-            dataset = splits[split]
+    def __init__(self, plan: dict, data_dir: str | Path, root: str | Path, tracking=None,
+                 spec: dict | None = None):
+        self.plan = plan
+        self.data_dir = Path(data_dir)
+        self.root = Path(root)
+        self.tracking = tracking
+        self.spec = eval_client_spec(plan, spec)
+        self.splits = None
+        self.hashes = None
+        self.client = None
+
+    def prepare(self, tokenizer):
+        from mlx_lm.tuner.datasets import CacheDataset, load_dataset
+        from tqdm import tqdm
+
+        from macreduce.train.finetune import SPLITS, _namespace
+
+        args = _namespace(self.data_dir, self.root / "eval" / "unused", iters=1, epochs=1,
+                          test_batches=-1, batch_size=EVAL_BATCH_SIZE,
+                          max_seq_length=self.plan["max_seq_length"],
+                          learning_rate=self.plan["learning_rate"], seed=self.plan["seed"],
+                          grad_accumulation_steps=1, val_batches=-1, recipe=self.plan["recipe"])
+        args.train, args.test = False, True
+        _, valid, test = load_dataset(args, tokenizer)
+        self.splits = {"validation": CacheDataset(valid), "test": CacheDataset(test)}
+        self.hashes = {
+            name: hashlib.sha256((self.data_dir / SPLITS[name]).read_bytes()).hexdigest()
+            for name in self.splits}
+        tqdm.write(f"evaluator ready device={self.spec['device']}: "
+                   f"validation {len(valid)} lines, test {len(test)} lines")
+        if self.tracking is not None:
+            from .tracking import _quiet_client
+
+            self.client = _quiet_client()(tracking_uri=self.tracking[0])
+
+    def score(self, version: int, model, jobs: list[tuple[str, int]], adapter_name: str):
+        from mlx_lm.tuner.trainer import evaluate, iterate_batches
+        from tqdm import tqdm
+
+        from macreduce.train.finetune import perplexity
+
+        log = self.root / "evaluations.jsonl"
+        rows = []
+        for split, batches in jobs:
+            dataset = self.splits[split]
             total = len(dataset) // EVAL_BATCH_SIZE
             scored = total if batches == -1 else min(total, batches)
             label = "full" if batches == -1 else f"{scored} batches"
-            bar = tqdm(total=scored, desc=f"eval v{job['version']} {split} {label}",
+            bar = tqdm(total=scored, desc=f"eval v{version} {split} {label} [{self.spec['device']}]",
                        unit="batch", leave=False, dynamic_ncols=True)
             started = time.perf_counter()
             try:
                 loss = float(evaluate(
                     model=model, dataset=dataset, batch_size=EVAL_BATCH_SIZE,
-                    num_batches=batches, max_seq_length=plan["max_seq_length"],
+                    num_batches=batches, max_seq_length=self.plan["max_seq_length"],
                     iterate_batches=lambda **kw: iterate_batches(**kw, seed=SUBSET_SEED),
                     progress_callback=bar.update))
             finally:
                 bar.close()
-            row = {"version": job["version"], "split": split, "batches": batches,
+            row = {"version": version, "split": split, "batches": batches,
                    "scored_batches": scored, "batch_size": EVAL_BATCH_SIZE,
                    "subset_seed": None if batches == -1 else SUBSET_SEED,
                    "loss": loss, "perplexity": perplexity(loss),
                    "seconds": time.perf_counter() - started,
-                   "split_sha256": hashes[split], "adapter": job["file"],
-                   "finished_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+                   "split_sha256": self.hashes[split], "adapter": adapter_name,
+                   "finished_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                   **_placement_fields(self.spec)}
             with log.open("a") as out:
                 out.write(json.dumps(row, allow_nan=False) + "\n")
-            tqdm.write(f"eval version {job['version']}/{plan['rounds']} {split} [{label}] "
-                       f"loss={loss:.4f} ppl={row['perplexity']:.2f} ({row['seconds']:.0f}s)")
-            if client is not None:
+            tqdm.write(f"eval version {version}/{self.plan['rounds']} {split} [{label}] "
+                       f"device={self.spec['device']} loss={loss:.4f} ppl={row['perplexity']:.2f} "
+                       f"({row['seconds']:.0f}s)")
+            if self.client is not None:
                 name = _metric_name(split, batches)
                 stamp = int(time.time() * 1000)
                 try:
                     from mlflow.entities import Metric
 
-                    client.log_batch(tracking[1], metrics=[
-                        Metric(f"{name}_loss", loss, stamp, job["version"]),
-                        Metric(f"{name}_ppl", row["perplexity"], stamp, job["version"]),
-                        Metric(f"{name}_seconds", row["seconds"], stamp, job["version"])])
+                    self.client.log_batch(self.tracking[1], metrics=[
+                        Metric(f"{name}_loss", loss, stamp, version),
+                        Metric(f"{name}_ppl", row["perplexity"], stamp, version),
+                        Metric(f"{name}_seconds", row["seconds"], stamp, version)])
                 except Exception as exc:  # noqa: BLE001 - reported; evaluations.jsonl has the row
                     tqdm.write(f"MLflow eval send failed ({type(exc).__name__}); "
                                "evaluations.jsonl has the row")
+            rows.append(row)
+        return rows
+
+
+def score_due(session: EvalSession, version: int, model, adapter: dict | None, *,
+              replace: bool = False) -> list:
+    """Score jobs due at ``version`` on ``model`` (already placed). Writes a snapshot."""
+    done = set() if replace else recorded(session.root)
+    jobs = [(split, batches) for split, batches in due(session.plan, version)
+            if (version, split, batches) not in done]
+    if not jobs:
+        return []
+    path = write_snapshot(session.root, version, adapter)
+    if path is None:
+        return []
+    return session.score(version, model, jobs, path.name)
+
+
+def serve_jobs(plan: dict, data_dir: str, root: str, jobs, tracking=None, spec=None):
+    import mlx.core as mx
+
+    placed = eval_client_spec(plan, spec)
+    model, tokenizer = load_eval_model(plan, placed)
+    session = EvalSession(plan, data_dir, root, tracking=tracking, spec=placed)
+    session.prepare(tokenizer)
+    while (job := jobs.get()) is not None:
+        raw = (Path(root) / "eval" / job["file"]).read_bytes()
+        model.load_weights([(k, mx.array(v)) for k, v in unpack_adapter(raw).items()], strict=False)
+        mx.eval(model.parameters())
+        session.score(job["version"], model, job["jobs"], job["file"])
+
+
+def score_committed(root: Path, plan: dict, data_dir: Path, spec: dict, *,
+                    replace: bool = False, tracking=None) -> dict:
+    """Score due snapshots already on disk (packed-local ANE/GPU+ANE after a GPU eval child)."""
+    import mlx.core as mx
+
+    root = Path(root)
+    if replace:
+        log = root / "evaluations.jsonl"
+        if log.exists():
+            log.unlink()
+    placed = eval_client_spec(plan, spec)
+    model, tokenizer = load_eval_model(plan, placed)
+    session = EvalSession(plan, data_dir, root, tracking=tracking, spec=placed)
+    session.prepare(tokenizer)
+    meta = json.loads((root / "state.json").read_text())
+    committed = int(meta["version"])
+    scored = []
+    for version in range(committed + 1):
+        jobs = due(plan, version)
+        if not replace:
+            jobs = [(split, batches) for split, batches in jobs
+                    if (version, split, batches) not in recorded(root)]
+        path = snapshot_path(root, version)
+        if not path.exists() and version == committed:
+            fallback = root / meta["file"]
+            if fallback.exists():
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(fallback.read_bytes())
+        if not jobs or not path.exists():
+            continue
+        raw = path.read_bytes()
+        model.load_weights([(k, mx.array(v)) for k, v in unpack_adapter(raw).items()], strict=False)
+        mx.eval(model.parameters())
+        session.score(version, model, jobs, path.name)
+        scored.append(version)
+    return {"scored_versions": scored, "device": placed["device"],
+            "evaluations": str(root / "evaluations.jsonl")}

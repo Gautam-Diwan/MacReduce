@@ -132,14 +132,18 @@ uv run macreduce federation prepare
 
 The [default config](configs/federation.yaml) runs 32 packed local steps per round with int8 deltas, the reference warmup + cosine schedule, and microbatch 1 without gradient checkpointing on every machine. `--data-size 4096` (25 rounds, the single-Mac data), `--data-size 12288` (80 rounds, about 4,096 different lines per Mac) or `--data-size both` picks the data; each is about three epochs. The coordinator scores a validation subset every few rounds and full validation + test at the end in a separate process. With `--tracking-uri`, all three Macs send loss curves, perplexity, power, energy, thermals and bandwidth to one MLflow server (`macreduce federation tracking-server` on the M4 Air). See [decision 0004](wiki/decisions/0004-federated-run-configuration.md) and the [runbook](wiki/guides/tailscale-federation.md).
 
-To isolate FedAvg from that recipe on one GPU, use the same config with no Flower and no averaging:
+To isolate FedAvg from that recipe on one Mac, use the same config with no Flower and no averaging. `--mode gpu`, `gpu_ane`, or `ane` picks placement; `split` is two local processes (`--client m4-air-gpu` and `--client m4-air-ane`):
 
 ```sh
 uv run macreduce federation local --mode gpu --data-size 4096 \
-  --client m4-air-gpu --output runs/packed-local-4096
+  --output runs/packed-local-4096
+uv run macreduce federation local --mode gpu_ane --data-size 4096 \
+  --output runs/packed-local-4096-gpu-ane
+uv run macreduce federation local --mode ane --data-size 4096 \
+  --output runs/packed-local-4096-ane
 ```
 
-Default `--control equal-steps` packs the full 4,096-line prefix and runs 25 × 32 = 800 AdamW steps (measured test ppl **24.37**). `--control equal-tokens` runs 75 × 32 = 2,400 steps on that union (measured test **25.80**; overfit). `--control one-shard` trains 800 steps on `--client`'s federated third (Air shard test **27.55**). Use a new `--output` for each. It is not a three-Mac result. Per-machine batches, data allocation, objective weights, and sync frequency remain [pinned TODOs](wiki/project/roadmap.md) for the study.
+Default `--control equal-steps` packs the full 4,096-line prefix and runs 25 × 32 = 800 AdamW steps (GPU measured test ppl **24.37**; ANE-train/GPU-eval **26.89**). `--control equal-tokens` runs 75 × 32 = 2,400 steps on a 3-client mode (GPU measured test **25.80**; overfit), or 150 × 32 on `split`. `--control one-shard` trains 800 steps on `--client`'s federated shard. Use a new `--output` for each. Engine modes need `--extra ane`. Packed local scores on the training placement; Flower coordinator eval stays GPU. It is not a three-Mac result. Per-machine batches, data allocation, objective weights, and sync frequency remain [pinned TODOs](wiki/project/roadmap.md) for the study.
 
 ### 3. Put the shared token in `.env` on every Mac
 

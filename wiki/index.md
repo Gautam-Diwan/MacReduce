@@ -25,6 +25,7 @@ This wiki contains maintained synthesis, not a claim that every linked source ha
 - [M4 Pro 16 GB GPU and GPU+ANE baseline report](../evidence/M4_16GB/README.md)
 - [One-Mac feasibility probe, 2026-10-28](experiments/2026-10-28-one-mac-feasibility.md)
 - [Packed single-Mac 4,096-line control, 800 steps, 2026-11-30](experiments/2026-11-30-packed-local-4096.md)
+- [Packed single-Mac ANE 4,096-line control, 800 steps, GPU eval, 2026-11-30](experiments/2026-11-30-packed-local-ane-4096.md)
 - [Packed single-Mac token-matched controls, 2026-11-30](experiments/2026-11-30-packed-local-token-controls.md)
 - [Three-Mac packed int8 GPU federation, 4,096 lines, 25 rounds, 2026-11-29](experiments/2026-11-29-three-mac-4096-federation.md)
 - [Three-Mac packed int8 GPU federation systems test, 2026-11-28](experiments/2026-11-28-three-mac-int8-federation.md)

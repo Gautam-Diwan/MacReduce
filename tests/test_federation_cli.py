@@ -41,10 +41,17 @@ def test_worker_reconnect_defaults_to_15_minutes(monkeypatch):
 def test_local_control_defaults_to_air_gpu_and_needs_output(monkeypatch):
     args = _parse(monkeypatch, "local", "--data-size", "4096", "--output", "runs/packed-local")
     assert args.federation_action == "local"
-    assert args.client == "m4-air-gpu"
+    assert args.client is None
     assert args.output == "runs/packed-local"
     assert args.resume is False
     assert args.control == "equal-steps"
+
+
+def test_evaluate_cli_replace_and_mode(monkeypatch):
+    args = _parse(monkeypatch, "evaluate", "--mode", "ane", "--data-size", "4096",
+                  "--output", "runs/packed-local-4096-ane", "--replace")
+    assert args.federation_action == "evaluate"
+    assert args.mode == "ane" and args.replace is True
 
 
 def test_local_control_accepts_token_match_and_one_shard(monkeypatch):

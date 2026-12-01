@@ -596,3 +596,23 @@ Inspected scope: Edmund's `ane` / `gpu_ane` / `split` plan (decision 0005, Phase
 
 - **Decided:** [0006](decisions/0006-three-mac-gpu-ane-and-split.md). Combined = 27 GPU 4-bit blocks + block 27 on ANE. ANE compute fp16 on every chip (no M1 fp32 dataplane). `ane_compress: auto` → int4 on A13, int8 on later families. Split = six clients; M1 checkpoints. Sampler + `steps.jsonl` without MLflow; one mactop per Mac.
 - **Not measured:** three-Mac `gpu_ane` or `split` run; compressed vs dense ANE bake step time; M1 8 GB split fit.
+
+## 2026-11-30 — Packed local control accepts gpu_ane, ane, and split clients
+
+Inspected scope: `federation/cli.py` local action (was GPU-only), `local.py`, `--control` round scaling vs client count.
+
+- **Implemented:** `macreduce federation local --mode gpu_ane` / `ane` / `split`. Default `--client` is the coordinator Mac's only identity; split requires `m4-air-gpu` or `m4-air-ane`. Same 25×32 recipe, no Flower/int8/FedAvg. `equal-tokens` is 75 rounds on 3-client modes and 150 on split.
+- **Not measured:** any engine local packed curve.
+
+## 2026-11-30 — Packed local evaluation uses the training placement
+
+Inspected scope: `federation/evaluate.py` (`mx.set_default_device(mx.gpu)` + mlx-lm load, no ANE suffix), `local.py` spawned evaluator.
+
+- **Fixed:** packed `federation local` scores validation/test on the training client (`gpu` / `gpu_ane` / `ane`) in-process. Flower coordinator eval stays GPU for cross-mode ppl. `macreduce federation evaluate --replace` re-scores existing snapshots (for a run whose eval child already loaded GPU).
+- **Not measured:** ANE vs GPU perplexity on the same adapter.
+
+## 2026-11-30 — Packed local ANE 800 steps, GPU eval
+
+Inspected scope: `runs/packed-local-4096-ane/data-4096/{evaluations,rounds,system}.jsonl` vs [GPU packed local](experiments/2026-11-30-packed-local-4096.md).
+
+- **Measured:** 28-block ANE train, GPU mlx-lm eval. Full test **26.89**, full val **27.89** vs GPU-train **24.37 / 25.20**. Peak MLX **0.80 GB** vs 2.30 GB. Entire run on battery. Report: [2026-11-30-packed-local-ane-4096](experiments/2026-11-30-packed-local-ane-4096.md).
