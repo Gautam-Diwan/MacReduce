@@ -2,7 +2,7 @@
 title: "MacReduce wiki change log"
 type: log
 status: active
-updated: 2026-11-30
+updated: 2026-12-01
 sources: ["S01"]
 ---
 
@@ -616,3 +616,10 @@ Inspected scope: `federation/evaluate.py` (`mx.set_default_device(mx.gpu)` + mlx
 Inspected scope: `runs/packed-local-4096-ane/data-4096/{evaluations,rounds,system}.jsonl` vs [GPU packed local](experiments/2026-11-30-packed-local-4096.md).
 
 - **Measured:** 28-block ANE train, GPU mlx-lm eval. Full test **26.89**, full val **27.89** vs GPU-train **24.37 / 25.20**. Peak MLX **0.80 GB** vs 2.30 GB. Entire run on battery. Report: [2026-11-30-packed-local-ane-4096](experiments/2026-11-30-packed-local-ane-4096.md).
+
+## 2026-11-30 — Three-Mac gpu_ane 25×32 and MLflow eval parent writer
+
+Inspected scope: `runs/federation-gpu-ane/` (all three workers + coordinator), `federation/evaluate.py` spawn MLflow client vs parent `Tracker`.
+
+- **Measured:** Flower `gpu_ane` 25 rounds, 0 failures, GPU-eval test **28.17**, val **28.91**. M4 retries ~1500, M1 0. Peak MLX 4.30 GB. [report](experiments/2026-11-30-three-mac-gpu-ane-4096.md), [evidence](../evidence/federation-gpu-ane-2026-11-30/README.md).
+- **Fixed:** eval child no longer calls MLflow; the parent publishes `evaluations.jsonl`. UI: Model training, not GenAI. Local `--mode split` documented as two independent trains (not one-Mac half/half FedAvg).

@@ -2,7 +2,7 @@
 title: "MacReduce knowledge index"
 type: index
 status: active
-updated: 2026-11-30
+updated: 2026-12-01
 sources: []
 ---
 
@@ -28,6 +28,7 @@ This wiki contains maintained synthesis, not a claim that every linked source ha
 - [Packed single-Mac ANE 4,096-line control, 800 steps, GPU eval, 2026-11-30](experiments/2026-11-30-packed-local-ane-4096.md)
 - [Packed single-Mac token-matched controls, 2026-11-30](experiments/2026-11-30-packed-local-token-controls.md)
 - [Three-Mac packed int8 GPU federation, 4,096 lines, 25 rounds, 2026-11-29](experiments/2026-11-29-three-mac-4096-federation.md)
+- [Three-Mac packed int8 GPU+ANE federation, 4,096 lines, 25 rounds, 2026-11-30](experiments/2026-11-30-three-mac-gpu-ane-4096.md)
 - [Three-Mac packed int8 GPU federation systems test, 2026-11-28](experiments/2026-11-28-three-mac-int8-federation.md)
 - [Three-Mac GPU Flower/Tailscale connectivity pilot, 2026-11-24](experiments/2026-11-24-three-mac-gpu-federation.md)
 - [All 28 Qwen3 blocks on the Neural Engine: backprop correctness, 2026-11-30](experiments/2026-11-30-ane-only-backprop.md)

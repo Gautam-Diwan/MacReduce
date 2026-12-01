@@ -148,6 +148,31 @@ def _metric_name(split: str, batches: int) -> str:
     return f"eval/{'val' if split == 'validation' else split}{'_subset' if batches != -1 else ''}"
 
 
+def publish_evaluations(tracker, root: Path, done: set | None = None) -> set:
+    """Send new evaluation rows through the coordinator/local Tracker (one client, one run)."""
+    published = set() if done is None else set(done)
+    if tracker is None:
+        return published
+    path = Path(root) / "evaluations.jsonl"
+    if not path.exists():
+        return published
+    for line in path.read_text().splitlines():
+        if not line.strip():
+            continue
+        row = json.loads(line)
+        key = (int(row["version"]), row["split"], int(row["batches"]))
+        if key in published:
+            continue
+        name = _metric_name(row["split"], row["batches"])
+        tracker.metrics({
+            f"{name}_loss": float(row["loss"]),
+            f"{name}_ppl": float(row["perplexity"]),
+            f"{name}_seconds": float(row["seconds"]),
+        }, key[0])
+        published.add(key)
+    return published
+
+
 def _placement_fields(spec: dict) -> dict:
     return {"device": spec["device"], "compute_dtype": spec.get("compute_dtype")}
 
@@ -160,11 +185,10 @@ class EvalSession:
         self.plan = plan
         self.data_dir = Path(data_dir)
         self.root = Path(root)
-        self.tracking = tracking
         self.spec = eval_client_spec(plan, spec)
+        del tracking
         self.splits = None
         self.hashes = None
-        self.client = None
 
     def prepare(self, tokenizer):
         from mlx_lm.tuner.datasets import CacheDataset, load_dataset
@@ -185,10 +209,7 @@ class EvalSession:
             for name in self.splits}
         tqdm.write(f"evaluator ready device={self.spec['device']}: "
                    f"validation {len(valid)} lines, test {len(test)} lines")
-        if self.tracking is not None:
-            from .tracking import _quiet_client
-
-            self.client = _quiet_client()(tracking_uri=self.tracking[0])
+        # MLflow is written by the parent Tracker from evaluations.jsonl (one client per run).
 
     def score(self, version: int, model, jobs: list[tuple[str, int]], adapter_name: str):
         from mlx_lm.tuner.trainer import evaluate, iterate_batches
@@ -227,19 +248,6 @@ class EvalSession:
             tqdm.write(f"eval version {version}/{self.plan['rounds']} {split} [{label}] "
                        f"device={self.spec['device']} loss={loss:.4f} ppl={row['perplexity']:.2f} "
                        f"({row['seconds']:.0f}s)")
-            if self.client is not None:
-                name = _metric_name(split, batches)
-                stamp = int(time.time() * 1000)
-                try:
-                    from mlflow.entities import Metric
-
-                    self.client.log_batch(self.tracking[1], metrics=[
-                        Metric(f"{name}_loss", loss, stamp, version),
-                        Metric(f"{name}_ppl", row["perplexity"], stamp, version),
-                        Metric(f"{name}_seconds", row["seconds"], stamp, version)])
-                except Exception as exc:  # noqa: BLE001 - reported; evaluations.jsonl has the row
-                    tqdm.write(f"MLflow eval send failed ({type(exc).__name__}); "
-                               "evaluations.jsonl has the row")
             rows.append(row)
         return rows
 

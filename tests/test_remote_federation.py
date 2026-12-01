@@ -27,7 +27,13 @@ from macreduce.federation.backend import (
     packed_rows,
     sample_indices,
 )
-from macreduce.federation.evaluate import Evaluator, due, eval_client_spec, recorded
+from macreduce.federation.evaluate import (
+    Evaluator,
+    due,
+    eval_client_spec,
+    publish_evaluations,
+    recorded,
+)
 from macreduce.federation.local import configure_control, local_client_id
 from macreduce.federation.plan import (
     bind_address,
@@ -219,6 +225,30 @@ def test_evaluator_records_due_versions_and_skips_recorded(tmp_path):
     resumed.start()
     assert resumed.resubmit(4) == []
     resumed.close()
+
+
+def test_publish_evaluations_sends_each_jsonl_row_once(tmp_path):
+    (tmp_path / "evaluations.jsonl").write_text(
+        json.dumps({"version": 0, "split": "validation", "batches": 40,
+                    "loss": 4.12, "perplexity": 61.7, "seconds": 45.9}) + "\n"
+        + json.dumps({"version": 25, "split": "test", "batches": -1,
+                      "loss": 3.34, "perplexity": 28.17, "seconds": 534}) + "\n"
+    )
+
+    class _Sink:
+        def __init__(self):
+            self.rows = []
+
+        def metrics(self, values, step):
+            self.rows.append((step, values))
+
+    sink = _Sink()
+    done = publish_evaluations(sink, tmp_path)
+    assert len(sink.rows) == 2
+    assert sink.rows[0][0] == 0 and sink.rows[0][1]["eval/val_subset_ppl"] == 61.7
+    assert sink.rows[1][0] == 25 and sink.rows[1][1]["eval/test_ppl"] == 28.17
+    publish_evaluations(sink, tmp_path, done)
+    assert len(sink.rows) == 2
 
 
 def test_eval_client_spec_defaults_to_gpu_and_keeps_engine_spec():

@@ -402,6 +402,7 @@ class FixedCohort(FedAvg):
         self.observe_tailscale = False
         self.evaluator = None
         self.tracker = None
+        self._eval_mlflow = set()
         self._tailscale_last = None
         self._committed_at = None
         self._tokens = sum(row["metrics"]["tokens"] for receipts in state.meta["receipts"].values()
@@ -469,6 +470,10 @@ class FixedCohort(FedAvg):
                                                                self._tailscale_last)
             values.update(network)
         self.tracker.metrics(values, step=summary["version"])
+        from .evaluate import publish_evaluations
+
+        self._eval_mlflow = publish_evaluations(
+            self.tracker, self.state.root, self._eval_mlflow)
 
     def configure_fit(self, server_round, parameters, client_manager):
         self._stop_pulse()
@@ -649,6 +654,10 @@ def finish(state: RunState, evaluator=None, tracker=None):
              "(full validation + test take about 20 minutes on the M4 Air)")
         evaluator.close()
         _say(f"evaluations written to {state.root / 'evaluations.jsonl'}")
+        if tracker is not None:
+            from .evaluate import publish_evaluations
+
+            publish_evaluations(tracker, state.root)
     if tracker is not None:
         for name in ("rounds.jsonl", "evaluations.jsonl", "tailscale.jsonl", "state.json"):
             tracker.artifact(state.root / name)

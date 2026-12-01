@@ -63,7 +63,7 @@ def append_round(root: Path, row: dict) -> None:
 def run_centralized(output: Path, plan: dict, spec: dict, records: list[dict], data_dir: Path,
                     *, resume: bool, tracking_uri: str | None, control: str = "equal-steps") -> dict:
     from .backend import ResidentLoraClient
-    from .evaluate import EvalSession, due, score_due
+    from .evaluate import EvalSession, due, publish_evaluations, score_due
 
     plan = configure_control(plan, control)
     partition = plan["partition"]
@@ -151,8 +151,12 @@ def run_centralized(output: Path, plan: dict, spec: dict, records: list[dict], d
                         for step in backend.last_steps
                     ])
             score_version(state.version, after)
+            if tracker is not None:
+                publish_evaluations(tracker, root)
         print(f"evaluations written to {root / 'evaluations.jsonl'} "
               f"(device={spec['device']})", flush=True)
+        if tracker is not None:
+            publish_evaluations(tracker, root)
         summary = sampler.stop()
         (root / "system-summary.json").write_text(json.dumps(summary) + "\n")
         if tracker is not None:

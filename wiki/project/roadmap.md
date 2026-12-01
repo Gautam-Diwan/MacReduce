@@ -2,7 +2,7 @@
 title: "Implementation order and completion gates"
 type: plan
 status: active
-updated: 2026-11-30
+updated: 2026-12-01
 sources: ["S27", "S32", "S33"]
 ---
 
@@ -11,10 +11,10 @@ sources: ["S27", "S32", "S33"]
 ## Pinned TODO — return after remote connectivity is established
 
 - [ ] **Calibrate the heterogeneous study:** measure each Mac's warmed microbatch/accumulation throughput and memory; choose objective-preserving data allocation/weights, data-progress schedule, common-K or justified unequal-work policy, and a sync sweep. The [revised research](../research/three-mac-wireless-federation.md) is proposed; no 1/2/4 ratio or K is finalized. The user explicitly deferred this work.
-- [x] **Validate the three physical Macs (GPU pilot):** 2026-11-24 Flower/Tailscale GPU cohort completed three rounds with 0 failures ([report](../experiments/2026-11-24-three-mac-gpu-federation.md)). 2026-11-28: packed int8 systems test ([report](../experiments/2026-11-28-three-mac-int8-federation.md)). 2026-11-29: 4,096-line 25×32 packed run with held-out eval ([report](../experiments/2026-11-29-three-mac-4096-federation.md)). Remaining: `--data-size 12288`, three-Mac `--mode gpu_ane` and `--mode split` runs ([0006](../decisions/0006-three-mac-gpu-ane-and-split.md)), GPU+ANE preflight on Pro and M1, failed/retried-round evidence. No separate coordinator host.
+- [x] **Validate the three physical Macs (GPU pilot):** 2026-11-24 Flower/Tailscale GPU cohort completed three rounds with 0 failures ([report](../experiments/2026-11-24-three-mac-gpu-federation.md)). 2026-11-28: packed int8 systems test ([report](../experiments/2026-11-28-three-mac-int8-federation.md)). 2026-11-29: 4,096-line 25×32 packed run with held-out eval ([report](../experiments/2026-11-29-three-mac-4096-federation.md)). Remaining: `--data-size 12288`, three-Mac `--mode split`, failed/retried-round evidence. `gpu_ane` 25×32 measured 2026-11-30 (test 28.17). No separate coordinator host.
 - [x] **Training optimizations before the three-epoch run:** packed 512-token steps, compiled GPU step (M4s), int8 wire with error feedback, K = 32, and checkpoint pruning ran on the three Macs for 25 rounds. Token-matched packed controls measured 2026-11-30 (union 2,400 test 25.80; Air shard test 27.55). Remaining from the [strategy](../research/training-optimization-strategy.md): outer momentum, FFA-LoRA, time-budgeted rounds. Offline codec/step measurements: [2026-11-27](../../evidence/training-optimization-2026-11-27/README.md).
-- [ ] **Run three-Mac GPU+ANE and split:** `ane` / `gpu_ane` / `split` are implemented ([0006](../decisions/0006-three-mac-gpu-ane-and-split.md)). Remaining: preflight every Mac, then a 4,096-line K=32 cohort. M1 split memory is unknown.
-- [ ] **Complete the scientific experiment runner:** 4,096-line GPU FedAvg (test 25.10), equal-step packed union (24.37), token-matched union (25.80), and Air one-shard (27.55) are measured. Remaining: all-reduce cell, `--data-size 12288`, K sweep at the 800-step packed budget, and calibrated heterogeneous scheduling.
+- [x] **Run three-Mac GPU+ANE:** 2026-11-30 25×32 `gpu_ane` committed; GPU-eval test **28.17** ([report](../experiments/2026-11-30-three-mac-gpu-ane-4096.md)). Remaining: one-block peak-256 ladder, `--mode split` (M1 two-replica fit unknown).
+- [ ] **Complete the scientific experiment runner:** 4,096-line GPU FedAvg (test 25.10), gpu_ane FedAvg (28.17), equal-step packed union (24.37), token-matched union (25.80), Air one-shard (27.55), and packed ANE local GPU-eval (26.89) are measured. Remaining: all-reduce cell, `--data-size 12288`, K sweep at the 800-step packed budget, split, and calibrated heterogeneous scheduling.
 - [ ] **Maintain the Flower boundary:** migrate the pinned compatibility client/server lifecycle to a supported architecture that preserves resident trainers and durable state; keep auth/cohort/replay tests when upgrading.
 
 ## Earlier dated roadmap

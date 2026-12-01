@@ -2,13 +2,13 @@
 title: "Current implementation and evidence"
 type: status
 status: measured
-updated: 2026-11-30
+updated: 2026-12-01
 sources: []
 ---
 
 # Current implementation and evidence
 
-**Federation GPU+ANE / split (2026-11-30):** `--mode gpu_ane` and `--mode split` use the same 25×32 packed int8 recipe as the GPU run. Combined clients keep 27 GPU 4-bit blocks plus block 27 on the engine; `ane` / split-ANE clients run all 28 decoder blocks on the engine. ANE compute is fp16; `ane_compress: auto` streams int4 on M1 and int8 on M4 ([decision 0006](../decisions/0006-three-mac-gpu-ane-and-split.md)). Workers always write `system.jsonl` / `steps.jsonl` (mactop no longer requires MLflow). Three-Mac `gpu_ane` / `split` unrun. Packed local ANE 800 steps on the Air, GPU eval: test **26.89** ([report](../experiments/2026-11-30-packed-local-ane-4096.md)).
+**Federation GPU+ANE / split (2026-11-30):** `--mode gpu_ane` and `--mode split` use the same 25×32 packed int8 recipe as the GPU run. Combined clients keep 27 GPU 4-bit blocks plus block 27 on the engine; `ane` / split-ANE clients run all 28 decoder blocks on the engine. ANE compute is fp16; `ane_compress: auto` streams int4 on M1 and int8 on M4 ([decision 0006](../decisions/0006-three-mac-gpu-ane-and-split.md)). Workers always write `system.jsonl` / `steps.jsonl` (mactop no longer requires MLflow). Three-Mac `gpu_ane` 25×32 **measured** 2026-11-30: GPU-eval test **28.17**, val **28.91** vs GPU FedAvg **25.10 / 25.83**; M4 cotangent retries ~1500, M1 **0**; MLX peak **4.30 GB** vs GPU **2.26 GB** ([report](../experiments/2026-11-30-three-mac-gpu-ane-4096.md)). `--mode split` unrun. Packed local ANE 800 steps on the Air, GPU eval: test **26.89** ([report](../experiments/2026-11-30-packed-local-ane-4096.md)).
 
 **ANE training update 2026-11-30 (branch `edmund/ane-only-training`, merged to main):** `enable_ane_suffix(model, max_seq, layers=N)` places the last N Qwen3 blocks on the Neural Engine, one forward and one backward program per block, for N from 1 to 28. The head, loss, and AdamW stay on the GPU. On one M4 MacBook Pro 16 GB, all 28 blocks met both Phase 2 acceptance criteria:
 - 99.80% of LoRA-gradient factors reached cosine 0.99 against float32; GPU bf16 reached 99.47%.

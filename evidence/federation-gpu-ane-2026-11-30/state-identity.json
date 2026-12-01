@@ -1,0 +1,13 @@
+{
+  "run_id": "fe586ab7-60d9-4d69-8a1f-d7825ade84df",
+  "plan_hash": "c2585392098561ce686e7b21a84f3a97e8afde4de5aa6b0e960f1b880f618672",
+  "data_hash": "fc4f0c8e3ad44e79114ebe4d962d92f7f66e622366cdae59ee7e3a8b996df5c8",
+  "version": 25,
+  "file": "adapter-000025.npz",
+  "file_sha256": "43d3fb3a0f1ed872755e34ea6be172faac36d71d428943b498ea9a83c7fdebc8",
+  "mode": "gpu_ane",
+  "implementation_sha256": "258a8b62b82b7960befe4718bdc3ecc5c322f0dcefa9e7bbdc9e9fb6b6707bc7",
+  "rounds": 25,
+  "local_steps": 32,
+  "wire": "int8"
+}

@@ -2,7 +2,7 @@
 title: "Run three-Mac federation over Tailscale with Flower"
 type: implementation
 status: active
-updated: 2026-11-30
+updated: 2026-12-01
 sources: ["S166", "S175", "S181", "S182", "S183"]
 ---
 
@@ -177,7 +177,7 @@ Preflight `m4-air-gpu`, `m4-air-ane`, and the four remote ids with `--mode split
 
 ## Packed single-Mac control (no FedAvg)
 
-Same `configs/federation.yaml` recipe, one process, persistent AdamW, no Flower, no int8 wire, no averaging. `--mode` selects placement (`gpu`, `gpu_ane`, `ane`). Split is two local processes (GPU client and ANE client), each with its own `--output`. Default `--client` is the coordinator Mac's only identity in that mode (`m4-air-gpu`, `m4-air-gpu_ane`, or `m4-air-ane`); split requires `--client`. `--control` picks the comparison:
+Same `configs/federation.yaml` recipe, one process, persistent AdamW, no Flower, no int8 wire, no averaging. `--mode` selects placement (`gpu`, `gpu_ane`, `ane`). Local `--mode split` is **two independent processes**, not a merged job: GPU client and ANE client, each with its own `--output`. They do not FedAvg. One process that uses GPU+ANE together is `--mode gpu_ane`. Default `--client` is the coordinator Mac's only identity in that mode (`m4-air-gpu`, `m4-air-gpu_ane`, or `m4-air-ane`); split requires `--client`. `--control` picks the comparison:
 
 | `--control` | Data | Rounds × 32 on `--data-size 4096` | Separates |
 |---|---|---|---|
@@ -207,14 +207,14 @@ uv run macreduce federation local --mode gpu_ane --data-size 4096 \
   --output runs/packed-local-4096-gpu-ane
 uv run macreduce federation local --mode ane --data-size 4096 \
   --output runs/packed-local-4096-ane
-# Two terminals: GPU replica and ANE replica (split shards; one-shard is 1/6 of the prefix)
+# Two terminals: independent GPU replica and ANE replica (no sync; one-shard is 1/6 of the prefix)
 uv run macreduce federation local --mode split --data-size 4096 \
   --client m4-air-gpu --output runs/packed-local-4096-split-gpu
 uv run macreduce federation local --mode split --data-size 4096 \
   --client m4-air-ane --output runs/packed-local-4096-split-ane
 ```
 
-`gpu_ane` / `ane` need `uv sync --extra ane`. Packed local scores validation/test on that client's placement (the Flower coordinator still evaluates on GPU). Two split processes on one Mac share mactop (one samples, the other records `shared`).
+`gpu_ane` / `ane` need `uv sync --extra ane`. Packed local scores validation/test on that client's placement (the Flower coordinator still evaluates on GPU). Two split processes on one Mac share mactop (one samples, the other records `shared`) and do **not** share weights. MLflow: **Model training** sidebar, not GenAI; eval curves are logged by the parent from `evaluations.jsonl`.
 
 A lightweight network check after the coordinator is listening (`--server` with no host uses `MACREDUCE_FEDERATION_SERVER`):
 

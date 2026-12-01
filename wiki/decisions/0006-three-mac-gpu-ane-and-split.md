@@ -2,13 +2,13 @@
 title: "Decision 0006 Three-Mac GPU+ANE and split federation: placement, ANE encoding, observability"
 type: decision
 status: active
-updated: 2026-11-30
+updated: 2026-12-01
 sources: ["S57", "S76", "S94", "S58"]
 ---
 
 # Decision 0006 Three-Mac GPU+ANE and split federation: placement, ANE encoding, observability
 
-**Decision (2026-11-30):** the 4,096-line K=32 packed int8 recipe stays the federated training recipe. Two new cohort layouts reuse it: `--mode gpu_ane` (three combined clients) and `--mode split` (six clients). The packed single-Mac control (`macreduce federation local`) uses the same modes: one `gpu_ane` or `ane` process, or two `split` processes on this Mac. Neural Engine **compute** is fp16 on every Mac. Frozen ANE weights use the encoding that chip can **stream**. System samples (energy, GPU/ANE power, GPU active %, memory, thermals, step latency) are written locally even when MLflow is unset. Packed local `--mode ane` on the M4 Air is **measured** (800 steps, GPU eval: test **26.89** vs GPU packed **24.37**; [report](../experiments/2026-11-30-packed-local-ane-4096.md)). Federated three-Mac `gpu_ane`/`split` and local `gpu_ane` remain **unrun**.
+**Decision (2026-11-30):** the 4,096-line K=32 packed int8 recipe stays the federated training recipe. Two new cohort layouts reuse it: `--mode gpu_ane` (three combined clients) and `--mode split` (six clients). The packed single-Mac control (`macreduce federation local`) uses the same modes: one `gpu_ane` or `ane` process, or two `split` processes on this Mac. Neural Engine **compute** is fp16 on every Mac. Frozen ANE weights use the encoding that chip can **stream**. System samples (energy, GPU/ANE power, GPU active %, memory, thermals, step latency) are written locally even when MLflow is unset. Packed local `--mode ane` on the M4 Air is **measured** (800 steps, GPU eval: test **26.89** vs GPU packed **24.37**; [report](../experiments/2026-11-30-packed-local-ane-4096.md)). Three-Mac `--mode gpu_ane` is **measured** (test **28.17** vs GPU FedAvg **25.10**; M4 one-block retries ~1500, M1 0; [report](../experiments/2026-11-30-three-mac-gpu-ane-4096.md)). Federated `split` and packed local `gpu_ane` remain **unrun**.
 
 ## Placement (what runs where)
 
@@ -44,7 +44,7 @@ Inspected: installed ANEForge 0.4.0 `_targets.native_streams` and `compile(..., 
 
 ## Local packed control
 
-`macreduce federation local --mode gpu_ane|ane|split` is the no-Flower, no-int8, no-FedAvg counterpart. Default `--client` is the coordinator Mac's only identity in that mode. Split has two identities on that Mac, so `--client m4-air-gpu` or `m4-air-ane` is required, each with its own `--output`. `equal-tokens` multiplies rounds by the **cohort** size (3 for `gpu`/`gpu_ane`/`ane`, 6 for `split`). GPU equal-steps test 24.37 is the packed GPU reference. ANE-train/GPU-eval on the Air: test **26.89**, full val **27.89**, peak MLX **0.80 GB**. Packed local now scores in-process on the training placement; that Air run still used a GPU eval child.
+`macreduce federation local --mode gpu_ane|ane|split` is the no-Flower, no-int8, no-FedAvg counterpart. Default `--client` is the coordinator Mac's only identity in that mode. **Local `--mode split` is two independent trains** (GPU replica and ANE replica, separate `--output`); they do not average. `equal-steps` uses the **full** prefix on each. One replica that uses both chips is `--mode gpu_ane`. Half-data GPU / half-data ANE **FedAvg on one Mac** is not a preset (federated `split` is six clients). GPU equal-steps test 24.37 is the packed GPU reference. ANE-train/GPU-eval on the Air: test **26.89**. Packed local scores in-process on the training placement. Coordinator MLflow eval metrics are published from `evaluations.jsonl` by the parent Tracker (open **Model training**, not GenAI).
 
 ## Observability
 
@@ -52,6 +52,6 @@ The 2026-11-29 GPU run missed M1 `system.jsonl` because sampling started only af
 
 ## Revisit when
 
-- A three-Mac `gpu_ane` or `split` run commits 25 rounds (or fails closed on M1 memory).
+- A three-Mac `gpu_ane` run committed 25 rounds (test 28.17). Revisit after the one-block cotangent ladder starts at peak 256 (M4 retries ~1500). `split` and M1 8 GB two-replica fit remain unrun.
 - Packed-step time with `compress=int4`/`int8` is slower than dense bake on that Mac: set `ane_compress` off for that device.
 - Split GPU-client step time with the ANE process running is much worse than GPU-only: revisit AdamW/head on CPU ([0005](0005-ane-only-placement.md)).

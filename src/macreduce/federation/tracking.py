@@ -106,6 +106,8 @@ class Tracker:
         self._thread = threading.Thread(target=self._send, daemon=True, name="macreduce-mlflow")
         self._thread.start()
         tqdm.write(f"MLflow: {self.role} {self.name} -> {uri} run {self.run_id}")
+        tqdm.write("MLflow UI: open Model training (left sidebar), not GenAI; "
+                   "hard-refresh the run after it finishes")
 
     def metrics(self, values: dict, step: int, timestamp: float | None = None):
         stamp = int(1000 * (timestamp if timestamp is not None else time.time()))
