@@ -1,0 +1,1009 @@
+++++++++++++++++++++++
+ runs/federation-gpu-ane/m1-air-gpu_ane/data-4096/tailscale.jsonl           |   26 +++
+ runs/federation-gpu-ane/m1-air-gpu_ane/data-4096/worker.json               |    1 +
+ 8 files changed, 2052 insertions(+)
+ create mode 100644 runs/federation-gpu-ane/m1-air-gpu_ane/data-4096/initial/trainer.json
+ create mode 100644 runs/federation-gpu-ane/m1-air-gpu_ane/data-4096/round-000023/trainer.json
+ create mode 100644 runs/federation-gpu-ane/m1-air-gpu_ane/data-4096/round-000024/trainer.json
+ create mode 100644 runs/federation-gpu-ane/m1-air-gpu_ane/data-4096/steps.jsonl
+ create mode 100644 runs/federation-gpu-ane/m1-air-gpu_ane/data-4096/system-summary.json
+ create mode 100644 runs/federation-gpu-ane/m1-air-gpu_ane/data-4096/system.jsonl
+ create mode 100644 runs/federation-gpu-ane/m1-air-gpu_ane/data-4096/tailscale.jsonl
+ create mode 100644 runs/federation-gpu-ane/m1-air-gpu_ane/data-4096/worker.json
+(macreduce-lab) edmund@Edmunds-MacBook-Pro MacReduce % git status 
+On branch main
+Your branch is up to date with 'origin/main'.
+
+nothing to commit, working tree clean
+(macreduce-lab) edmund@Edmunds-MacBook-Pro MacReduce % ls runs/ | grep split
+(macreduce-lab) edmund@Edmunds-MacBook-Pro MacReduce % ls runs
+federation-4096-2026-11-29      federation-gpu                  federation-gpu-ane              federation-gpu-int8             hardware.json
+(macreduce-lab) edmund@Edmunds-MacBook-Pro MacReduce % 
+ *  History restored 
+
+edmund@Edmunds-MacBook-Pro MacReduce %  source <repo>/.venv/bin/activate
+(macreduce-lab) edmund@Edmunds-MacBook-Pro MacReduce % git pull
+Updating fe580ab..d3b03bb
+Fast-forward
+ README.md                                                          |  2 +-
+ evidence/federation-gpu-ane-2026-11-30/README.md                   | 39 +++++++++++++++++++++++++++++++++++++++
+ evidence/federation-gpu-ane-2026-11-30/evaluations.jsonl           |  8 ++++++++
+ evidence/federation-gpu-ane-2026-11-30/rounds.jsonl                | 25 +++++++++++++++++++++++++
+ evidence/federation-gpu-ane-2026-11-30/state-identity.json         | 13 +++++++++++++
+ evidence/federation-gpu-ane-2026-11-30/system-summary-m1-air.json  |  1 +
+ evidence/federation-gpu-ane-2026-11-30/system-summary-m4-air.json  |  1 +
+ evidence/federation-gpu-ane-2026-11-30/system-summary-m4-pro.json  |  1 +
+ evidence/federation-gpu-ane-2026-11-30/tailscale-coordinator.jsonl | 27 +++++++++++++++++++++++++++
+ evidence/federation-gpu-ane-2026-11-30/tailscale-m1-air.jsonl      | 26 ++++++++++++++++++++++++++
+ evidence/federation-gpu-ane-2026-11-30/tailscale-m4-air.jsonl      | 27 +++++++++++++++++++++++++++
+ evidence/federation-gpu-ane-2026-11-30/tailscale-m4-pro.jsonl      | 26 ++++++++++++++++++++++++++
+ evidence/federation-gpu-ane-2026-11-30/worker-m1-air.json          |  1 +
+ evidence/federation-gpu-ane-2026-11-30/worker-m4-air.json          |  1 +
+ evidence/federation-gpu-ane-2026-11-30/worker-m4-pro.json          |  1 +
+ src/macreduce/federation/evaluate.py                               | 46 +++++++++++++++++++++++++++-------------------
+ src/macreduce/federation/flower.py                                 |  9 +++++++++
+ src/macreduce/federation/local.py                                  |  6 +++++-
+ src/macreduce/federation/tracking.py                               |  2 ++
+ tests/test_remote_federation.py                                    | 32 +++++++++++++++++++++++++++++++-
+ wiki/decisions/0006-three-mac-gpu-ane-and-split.md                 |  8 ++++----
+ wiki/experiments/2026-11-30-three-mac-gpu-ane-4096.md              | 64 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ wiki/guides/tailscale-federation.md                                |  8 ++++----
+ wiki/index.md                                                      |  3 ++-
+ wiki/log.md                                                        |  9 ++++++++-
+ wiki/project/roadmap.md                                            |  8 ++++----
+ wiki/project/state.md                                              |  4 ++--
+ wiki/research/gaps.md                                              |  4 ++--
+ 28 files changed, 362 insertions(+), 40 deletions(-)
+ create mode 100644 evidence/federation-gpu-ane-2026-11-30/README.md
+ create mode 100644 evidence/federation-gpu-ane-2026-11-30/evaluations.jsonl
+ create mode 100644 evidence/federation-gpu-ane-2026-11-30/rounds.jsonl
+ create mode 100644 evidence/federation-gpu-ane-2026-11-30/state-identity.json
+ create mode 100644 evidence/federation-gpu-ane-2026-11-30/system-summary-m1-air.json
+ create mode 100644 evidence/federation-gpu-ane-2026-11-30/system-summary-m4-air.json
+ create mode 100644 evidence/federation-gpu-ane-2026-11-30/system-summary-m4-pro.json
+ create mode 100644 evidence/federation-gpu-ane-2026-11-30/tailscale-coordinator.jsonl
+ create mode 100644 evidence/federation-gpu-ane-2026-11-30/tailscale-m1-air.jsonl
+ create mode 100644 evidence/federation-gpu-ane-2026-11-30/tailscale-m4-air.jsonl
+ create mode 100644 evidence/federation-gpu-ane-2026-11-30/tailscale-m4-pro.jsonl
+ create mode 100644 evidence/federation-gpu-ane-2026-11-30/worker-m1-air.json
+ create mode 100644 evidence/federation-gpu-ane-2026-11-30/worker-m4-air.json
+ create mode 100644 evidence/federation-gpu-ane-2026-11-30/worker-m4-pro.json
+ create mode 100644 wiki/experiments/2026-11-30-three-mac-gpu-ane-4096.md
+(macreduce-lab) edmund@Edmunds-MacBook-Pro MacReduce % tailscale login
+
+To authenticate, visit:
+
+
+Success.
+(macreduce-lab) edmund@Edmunds-MacBook-Pro MacReduce % uv run macreduce federation prepare --data-size 4096
+
+{
+  "data_size": "4096",
+  "data_sha256": "fc4f0c8e3ad44e79114ebe4d962d92f7f66e622366cdae59ee7e3a8b996df5c8",
+  "train_examples": 4096
+}
+(macreduce-lab) edmund@Edmunds-MacBook-Pro MacReduce % uv run macreduce federation plan --mode split --data-size 4096
+
+{
+  "schema": 1,
+  "mode": "split",
+  "coordinator": "m4-air",
+  "clients": [
+    {
+      "id": "m4-pro-gpu",
+      "machine": "m4-pro",
+      "device": "gpu",
+      "microbatch": 1,
+      "accumulation": 1,
+      "grad_checkpoint": false,
+      "weight": 0.16666666666666666,
+      "compute_dtype": "bfloat16",
+      "compile_step": true,
+      "ane_compress": null
+    },
+    {
+      "id": "m4-pro-ane",
+      "machine": "m4-pro",
+      "device": "ane",
+      "microbatch": 1,
+      "accumulation": 1,
+      "grad_checkpoint": false,
+      "weight": 0.16666666666666666,
+      "compute_dtype": "float16",
+      "compile_step": true,
+      "ane_compress": "auto"
+    },
+    {
+      "id": "m4-air-gpu",
+      "machine": "m4-air",
+      "device": "gpu",
+      "microbatch": 1,
+      "accumulation": 1,
+      "grad_checkpoint": false,
+      "weight": 0.16666666666666666,
+      "compute_dtype": "bfloat16",
+      "compile_step": true,
+      "ane_compress": null
+    },
+    {
+      "id": "m4-air-ane",
+      "machine": "m4-air",
+      "device": "ane",
+      "microbatch": 1,
+      "accumulation": 1,
+      "grad_checkpoint": false,
+      "weight": 0.16666666666666666,
+      "compute_dtype": "float16",
+      "compile_step": true,
+      "ane_compress": "auto"
+    },
+    {
+      "id": "m1-air-gpu",
+      "machine": "m1-air",
+      "device": "gpu",
+      "microbatch": 1,
+      "accumulation": 1,
+      "grad_checkpoint": true,
+      "weight": 0.16666666666666666,
+      "compute_dtype": "float16",
+      "compile_step": true,
+      "ane_compress": null
+    },
+    {
+      "id": "m1-air-ane",
+      "machine": "m1-air",
+      "device": "ane",
+      "microbatch": 1,
+      "accumulation": 1,
+      "grad_checkpoint": true,
+      "weight": 0.16666666666666666,
+      "compute_dtype": "float16",
+      "compile_step": true,
+      "ane_compress": "auto"
+    }
+  ],
+  "implementation_sha256": "7093002d878b8f196360b49557921e3dc4808b42899cff7f36e1253ad4bacaf6",
+  "model": "mlx-community/Qwen3-0.6B-4bit",
+  "model_revision": "73e3e38d981303bc594367cd910ea6eb48349da8",
+  "dataset_revision": "b08601e04326c79dfdd32d625aee71d232d685c3",
+  "data_size": "4096",
+  "train_examples": 4096,
+  "seed": 1,
+  "max_seq_length": 512,
+  "rounds": 25,
+  "local_steps": 32,
+  "wire": "int8",
+  "pack_sequences": true,
+  "keep_generations": 2,
+  "learning_rate": 0.0001,
+  "round_timeout": 1800,
+  "recipe": {
+    "rank": 8,
+    "scale": 2.0,
+    "dropout": 0.0,
+    "weight_decay": 0.01,
+    "max_grad_norm": 1.0,
+    "lr_schedule": {
+      "name": "cosine_decay",
+      "warmup": 300,
+      "warmup_init": 1e-07,
+      "end": 1e-06
+    }
+  },
+  "evaluation": {
+    "every_rounds": 5,
+    "val_batches": 40
+  },
+  "scope": "explicit fixed-round pilot; hardware batch/sync calibration is TODO",
+  "backend_support": {
+    "gpu": "implemented; each device requires execution preflight",
+    "gpu_ane": "last decoder block on the Neural Engine, chip-native weight compression; each device requires execution preflight",
+    "ane": "every decoder block on the Neural Engine, head/loss/AdamW on the GPU; each device requires execution preflight",
+    "split": "gpu plus ane client per Mac (six identities); M1 checkpoints"
+  }
+}
+(macreduce-lab) edmund@Edmunds-MacBook-Pro MacReduce % uv run macreduce federation check --mode split --client m4-pro-gpu --execute
+
+Fetching 9 files: 100%|██████████████████████████████████████████████████████████████████████████████████| 9/9 [00:00<00:00, 1319.47it/s]
+Download complete:                                                                                                   |  0.00B            
+Reconstruction complete: |                                                                                  |  0.00B /  0.00B            
+m4-pro-gpu: 100%|██████████████████████████████████████████████████████████████| 2/2 [00:01<00:00,  1.40step/s, loss=4.0608, tokens=1024]
+{
+  "plan": {
+    "schema": 1,
+    "mode": "split",
+    "coordinator": "m4-air",
+    "clients": [
+      {
+        "id": "m4-pro-gpu",
+        "machine": "m4-pro",
+        "device": "gpu",
+        "microbatch": 1,
+        "accumulation": 1,
+        "grad_checkpoint": false,
+        "weight": 0.16666666666666666,
+        "compute_dtype": "bfloat16",
+        "compile_step": true,
+        "ane_compress": null
+      },
+      {
+        "id": "m4-pro-ane",
+        "machine": "m4-pro",
+        "device": "ane",
+        "microbatch": 1,
+        "accumulation": 1,
+        "grad_checkpoint": false,
+        "weight": 0.16666666666666666,
+        "compute_dtype": "float16",
+        "compile_step": true,
+        "ane_compress": "auto"
+      },
+      {
+        "id": "m4-air-gpu",
+        "machine": "m4-air",
+        "device": "gpu",
+        "microbatch": 1,
+        "accumulation": 1,
+        "grad_checkpoint": false,
+        "weight": 0.16666666666666666,
+        "compute_dtype": "bfloat16",
+        "compile_step": true,
+        "ane_compress": null
+      },
+      {
+        "id": "m4-air-ane",
+        "machine": "m4-air",
+        "device": "ane",
+        "microbatch": 1,
+        "accumulation": 1,
+        "grad_checkpoint": false,
+        "weight": 0.16666666666666666,
+        "compute_dtype": "float16",
+        "compile_step": true,
+        "ane_compress": "auto"
+      },
+      {
+        "id": "m1-air-gpu",
+        "machine": "m1-air",
+        "device": "gpu",
+        "microbatch": 1,
+        "accumulation": 1,
+        "grad_checkpoint": true,
+        "weight": 0.16666666666666666,
+        "compute_dtype": "float16",
+        "compile_step": true,
+        "ane_compress": null
+      },
+      {
+        "id": "m1-air-ane",
+        "machine": "m1-air",
+        "device": "ane",
+        "microbatch": 1,
+        "accumulation": 1,
+        "grad_checkpoint": true,
+        "weight": 0.16666666666666666,
+        "compute_dtype": "float16",
+        "compile_step": true,
+        "ane_compress": "auto"
+      }
+    ],
+    "implementation_sha256": "7093002d878b8f196360b49557921e3dc4808b42899cff7f36e1253ad4bacaf6",
+    "model": "mlx-community/Qwen3-0.6B-4bit",
+    "model_revision": "73e3e38d981303bc594367cd910ea6eb48349da8",
+    "dataset_revision": "b08601e04326c79dfdd32d625aee71d232d685c3",
+    "data_size": "4096",
+    "train_examples": 4096,
+    "seed": 1,
+    "max_seq_length": 512,
+    "rounds": 25,
+    "local_steps": 32,
+    "wire": "int8",
+    "pack_sequences": true,
+    "keep_generations": 2,
+    "learning_rate": 0.0001,
+    "round_timeout": 1800,
+    "recipe": {
+      "rank": 8,
+      "scale": 2.0,
+      "dropout": 0.0,
+      "weight_decay": 0.01,
+      "max_grad_norm": 1.0,
+      "lr_schedule": {
+        "name": "cosine_decay",
+        "warmup": 300,
+        "warmup_init": 1e-07,
+        "end": 1e-06
+      }
+    },
+    "evaluation": {
+      "every_rounds": 5,
+      "val_batches": 40
+    },
+    "scope": "explicit fixed-round pilot; hardware batch/sync calibration is TODO"
+  },
+  "network": "not checked",
+  "backend": {
+    "forward_backward_preflight": "passed",
+    "placement": {
+      "device": "gpu",
+      "compute_dtype": "bfloat16"
+    }
+  }
+}
+(macreduce-lab) edmund@Edmunds-MacBook-Pro MacReduce % uv run macreduce federation worker --mode split --data-size 4096 \
+  --client m4-pro-gpu --output runs/federation-split/m4-pro-gpu
+=== data 4096: loading m4-pro-gpu (model + LoRA); first load can take a minute...
+Fetching 9 files: 100%|██████████████████████████████████████████████████████████████████████████████████| 9/9 [00:00<00:00, 1835.58it/s]
+Download complete:                                                                                                   |  0.00B            
+Reconstruction complete: |                                                                                  |  0.00B /  0.00B            
+m4-pro-gpu: 100%|██████████████████████████████████████████████████████████████| 2/2 [00:01<00:00,  1.07step/s, loss=4.0608, tokens=1024]
+ready placement={'device': 'gpu', 'compute_dtype': 'bfloat16'}
+m4-pro-gpu: model loaded; waiting for coordinator at gautams-macbook-air-1:8765 (start the coordinator after all workers print ready)
+m4-pro-gpu: connecting to gautams-macbook-air-1:8765
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:idle MacBook Air (199):idle V2218:offline
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (15m00s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m58s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m55s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m53s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m51s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m49s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m46s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m44s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m42s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m40s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m37s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m35s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m33s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m30s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m28s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m26s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m23s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m21s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m19s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m17s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m14s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m12s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m10s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m08s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m05s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m03s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m01s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m59s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m56s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m54s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m52s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m49s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m47s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m45s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m42s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m40s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m38s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m36s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m33s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m31s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m29s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m27s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m24s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m22s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m20s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m18s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m15s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m13s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m11s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m09s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m06s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m04s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m02s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m59s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m57s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m55s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m53s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m50s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m48s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m46s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m43s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m41s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m39s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m36s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m34s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m32s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m29s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m27s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m25s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m23s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m20s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m18s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m16s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m13s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m11s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m09s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m06s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m04s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m02s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m00s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m57s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m55s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m53s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m50s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m48s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m46s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m43s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m41s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m39s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m36s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m34s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m32s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m30s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m27s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m25s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m23s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m20s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m18s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m16s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m14s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m10s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m08s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m06s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m04s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m01s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m59s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m57s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m54s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m52s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m50s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m48s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m45s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m43s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m41s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m39s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m36s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m34s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m32s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m29s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m27s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m25s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m23s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m20s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m18s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m16s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m14s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m11s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m09s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m07s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m04s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m02s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m00s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (9m58s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (9m55s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (9m53s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (9m51s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (9m48s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (9m46s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (9m44s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (9m42s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (9m39s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (9m37s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (9m35s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (9m33s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (9m30s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (9m28s reconnect budget)
+^C%                                                                                                                                       
+(macreduce-lab) edmund@Edmunds-MacBook-Pro MacReduce % uv run macreduce federation worker --mode split --data-size 4096 \
+  --client m4-pro-gpu --output runs/federation-split/m4-pro-gpu
+=== data 4096: loading m4-pro-gpu (model + LoRA); first load can take a minute...
+Fetching 9 files: 100%|██████████████████████████████████████████████████████████████████████████████████| 9/9 [00:00<00:00, 1727.39it/s]
+Download complete:                                                                                                   |  0.00B            
+Reconstruction complete: |                                                                                  |  0.00B /  0.00B            
+m4-pro-gpu: 100%|██████████████████████████████████████████████████████████████| 2/2 [00:01<00:00,  1.46step/s, loss=4.0608, tokens=1024]
+ready placement={'device': 'gpu', 'compute_dtype': 'bfloat16'}
+m4-pro-gpu: model loaded; waiting for coordinator at gautams-macbook-air-1:8765 (start the coordinator after all workers print ready)
+m4-pro-gpu: connecting to gautams-macbook-air-1:8765
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (15m00s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m58s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m55s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m53s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m51s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m49s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m46s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m44s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m42s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m40s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m37s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m35s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m33s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m31s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m28s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m26s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m24s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m21s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m19s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m17s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m15s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m12s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m10s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m08s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m06s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m03s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m01s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m59s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m56s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m54s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m52s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m50s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m47s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m45s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m43s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m41s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m38s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m36s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m33s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m31s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m29s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m27s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m24s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m22s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m20s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m18s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m15s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m13s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m11s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m08s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m06s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m04s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m02s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m59s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m57s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m55s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m53s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m50s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m48s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m46s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m44s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m41s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m39s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m37s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m34s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m32s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m30s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m28s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m25s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m23s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m21s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m19s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m16s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m14s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m11s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m09s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m07s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m05s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m02s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m00s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m58s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m55s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m53s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m51s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m49s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m46s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m44s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m42s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m40s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m37s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m35s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m33s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m30s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m28s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m26s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m24s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m21s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m19s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m17s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m14s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m12s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m10s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m08s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m05s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m03s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m01s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m59s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m56s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m54s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m52s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m49s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m47s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m45s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m42s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m40s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m38s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m35s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m33s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m31s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m29s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m26s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m24s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m22s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m19s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m17s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m15s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m13s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m10s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m08s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m06s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m03s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10m01s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (9m59s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (9m56s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (9m54s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (9m52s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (9m50s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (9m47s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (9m44s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (9m42s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (9m40s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (9m37s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (9m35s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (9m33s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (9m30s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (9m28s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (9m26s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (9m24s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (9m21s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (9m19s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (9m17s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (9m15s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (9m12s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (9m10s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (9m08s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (9m05s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (9m03s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (9m01s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (8m59s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (8m56s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (8m54s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (8m52s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (8m50s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (8m47s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (8m45s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (8m43s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (8m40s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (8m38s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (8m36s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (8m33s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (8m31s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (8m29s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (8m27s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (8m24s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (8m22s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (8m20s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (8m18s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (8m15s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (8m13s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (8m11s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (8m08s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (8m06s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (8m04s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (8m02s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (7m59s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (7m57s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (7m55s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (7m53s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (7m50s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (7m48s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (7m46s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (7m44s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (7m41s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (7m39s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (7m37s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (7m34s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (7m32s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (7m30s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (7m28s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (7m25s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (7m23s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (7m21s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (7m19s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (7m16s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (7m14s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (7m12s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (7m09s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (7m07s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (7m05s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (7m03s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (7m00s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (6m58s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (6m56s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (6m53s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (6m51s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (6m49s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (6m47s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (6m44s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (6m42s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (6m40s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (6m38s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (6m35s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (6m33s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (6m31s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (6m29s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (6m26s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (6m24s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (6m22s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (6m19s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (6m17s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (6m15s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (6m13s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (6m10s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (6m08s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (6m06s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (6m04s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (6m01s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (5m59s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (5m57s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (5m54s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (5m52s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (5m50s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (5m48s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (5m45s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (5m43s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (5m41s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (5m38s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (5m36s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (5m34s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (5m32s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (5m29s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (5m27s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (5m25s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (5m23s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (5m20s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (5m18s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (5m16s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (5m14s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (5m11s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (5m09s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (5m07s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (5m04s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (5m02s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (5m00s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (4m58s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (4m55s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (4m53s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (4m51s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (4m48s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (4m46s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (4m44s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (4m41s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (4m39s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (4m37s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (4m35s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (4m32s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (4m30s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (4m28s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (4m26s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (4m23s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (4m21s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (4m19s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (4m16s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (4m14s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (4m12s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (4m10s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (4m07s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (4m05s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (4m03s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (4m00s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (3m58s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (3m56s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (3m54s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (3m51s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (3m49s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (3m47s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (3m45s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (3m42s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (3m40s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (3m38s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (3m36s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (3m33s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (3m31s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (3m29s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (3m26s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (3m24s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (3m22s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (3m20s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (3m17s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (3m15s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (3m13s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (3m11s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (3m08s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (3m06s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (3m04s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (3m01s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (2m59s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (2m57s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (2m54s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (2m52s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (2m50s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (2m48s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (2m45s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (2m43s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (2m41s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (2m38s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (2m36s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (2m34s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (2m32s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (2m29s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (2m27s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (2m25s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (2m22s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (2m20s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (2m18s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (2m16s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (2m13s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (2m11s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (2m09s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (2m07s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (2m04s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (2m02s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (2m00s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (1m57s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (1m54s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (1m52s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (1m50s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (1m47s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (1m45s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (1m43s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (1m40s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (1m38s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (1m36s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (1m34s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (1m31s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (1m29s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (1m27s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (1m25s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (1m22s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (1m20s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (1m18s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (1m16s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (1m13s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (1m11s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (1m09s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (1m06s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (1m04s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (1m02s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (1m00s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (57s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (55s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (53s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (51s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (48s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (46s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (44s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (41s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (39s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (37s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (35s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (32s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (30s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (28s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (26s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (23s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (21s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (19s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (16s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (10s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (7s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (5s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (3s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (0s reconnect budget)
+TimeoutError: coordinator disconnected; checkpoint retained; restart explicitly
+(macreduce-lab) edmund@Edmunds-MacBook-Pro MacReduce % uv run macreduce federation worker --mode split --data-size 4096 \
+  --client m4-pro-gpu --output runs/federation-split/m4-pro-gpu
+=== data 4096: loading m4-pro-gpu (model + LoRA); first load can take a minute...
+Fetching 9 files: 100%|██████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████| 9/9 [00:00<00:00, 23.26it/s]
+Download complete:                                                                                                                                                             |  0.00B            
+Reconstruction complete: |                                                                                                                                            |  0.00B /  0.00B            
+m4-pro-gpu: 100%|████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████| 2/2 [00:01<00:00,  1.42step/s, loss=4.0608, tokens=1024]
+ready placement={'device': 'gpu', 'compute_dtype': 'bfloat16'}
+m4-pro-gpu: model loaded; waiting for coordinator at gautams-macbook-air-1:8765 (start the coordinator after all workers print ready)
+m4-pro-gpu: connecting to gautams-macbook-air-1:8765
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:idle MacBook Air (199):idle V2218:offline
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (15m00s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m58s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m55s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m53s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m51s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m49s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m46s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m44s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m42s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m39s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m37s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m35s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m33s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m30s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m28s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m26s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m24s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m21s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m19s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m17s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m14s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m12s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m10s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m08s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m05s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m03s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m01s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m59s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m56s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m54s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m52s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m49s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m47s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m45s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m42s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m40s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m38s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m36s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m33s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m31s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m29s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m26s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m24s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m22s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m20s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m17s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m15s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m13s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m10s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m08s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m06s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m04s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m01s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m59s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m57s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m55s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m52s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m50s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m48s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m45s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m43s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m41s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m39s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m36s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m34s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m32s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m29s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m27s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m25s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m22s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m20s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m18s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m16s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m13s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m11s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m09s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m06s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m04s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m02s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (12m00s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m57s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m55s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m53s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m51s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m48s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m46s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m44s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m41s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m39s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m37s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m35s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m32s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m30s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m28s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m26s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m23s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m21s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (11m19s reconnect budget)
+I1201 23:13:41.248453 7812189 chttp2_transport.cc:1403] ipv4:<tailscale-ip>:8765: Got goaway [2] err=UNAVAILABLE:GOAWAY received; Error code: 2; Debug Text: Cancelling all calls {http2_error:2}
+TimeoutError: coordinator disconnected; checkpoint retained; restart explicitly
+(macreduce-lab) edmund@Edmunds-MacBook-Pro MacReduce % git pull
