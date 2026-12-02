@@ -1,0 +1,523 @@
+edmund@Edmunds-MacBook-Pro MacReduce %  source <repo>/.venv/bin/activate
+(macreduce-lab) edmund@Edmunds-MacBook-Pro MacReduce % uv run macreduce federation check --mode split --client m4-pro-gpu --execute
+Fetching 9 files: 100%|████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████| 9/9 [00:00<00:00, 1636.62it/s]
+Download complete:                                                                                                                                                                                         |  0.00B            
+Reconstruction complete: |                                                                                                                                                                        |  0.00B /  0.00B            
+m4-pro-gpu: 100%|████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████| 2/2 [00:01<00:00,  1.44step/s, loss=3.7700, tokens=1024]
+{
+  "plan": {
+    "schema": 1,
+    "mode": "split",
+    "coordinator": "m4-air",
+    "clients": [
+      {
+        "id": "m4-pro-gpu",
+        "machine": "m4-pro",
+        "device": "gpu",
+        "microbatch": 1,
+        "accumulation": 1,
+        "grad_checkpoint": false,
+        "weight": 0.2,
+        "compute_dtype": "bfloat16",
+        "compile_step": true,
+        "ane_compress": null
+      },
+      {
+        "id": "m4-pro-ane",
+        "machine": "m4-pro",
+        "device": "ane",
+        "microbatch": 1,
+        "accumulation": 1,
+        "grad_checkpoint": false,
+        "weight": 0.2,
+        "compute_dtype": "float16",
+        "compile_step": true,
+        "ane_compress": "auto"
+      },
+      {
+        "id": "m4-air-gpu",
+        "machine": "m4-air",
+        "device": "gpu",
+        "microbatch": 1,
+        "accumulation": 1,
+        "grad_checkpoint": false,
+        "weight": 0.2,
+        "compute_dtype": "bfloat16",
+        "compile_step": true,
+        "ane_compress": null
+      },
+      {
+        "id": "m4-air-ane",
+        "machine": "m4-air",
+        "device": "ane",
+        "microbatch": 1,
+        "accumulation": 1,
+        "grad_checkpoint": false,
+        "weight": 0.2,
+        "compute_dtype": "float16",
+        "compile_step": true,
+        "ane_compress": "auto"
+      },
+      {
+        "id": "m1-air-gpu",
+        "machine": "m1-air",
+        "device": "gpu",
+        "microbatch": 1,
+        "accumulation": 1,
+        "grad_checkpoint": true,
+        "weight": 0.2,
+        "compute_dtype": "float16",
+        "compile_step": true,
+        "ane_compress": null
+      }
+    ],
+    "implementation_sha256": "5450afc46832009ebd3fde17562261d2296789fa350fcd2958856797d1b80aef",
+    "model": "mlx-community/Qwen3-0.6B-4bit",
+    "model_revision": "73e3e38d981303bc594367cd910ea6eb48349da8",
+    "dataset_revision": "b08601e04326c79dfdd32d625aee71d232d685c3",
+    "data_size": "4096",
+    "train_examples": 4096,
+    "seed": 1,
+    "max_seq_length": 512,
+    "rounds": 25,
+    "local_steps": 32,
+    "wire": "int8",
+    "pack_sequences": true,
+    "keep_generations": 2,
+    "learning_rate": 0.0001,
+    "round_timeout": 1800,
+    "recipe": {
+      "rank": 8,
+      "scale": 2.0,
+      "dropout": 0.0,
+      "weight_decay": 0.01,
+      "max_grad_norm": 1.0,
+      "lr_schedule": {
+        "name": "cosine_decay",
+        "warmup": 300,
+        "warmup_init": 1e-07,
+        "end": 1e-06
+      }
+    },
+    "evaluation": {
+      "every_rounds": 5,
+      "val_batches": 40
+    },
+    "scope": "explicit fixed-round pilot; hardware batch/sync calibration is TODO"
+  },
+  "network": "not checked",
+  "backend": {
+    "forward_backward_preflight": "passed",
+    "placement": {
+      "device": "gpu",
+      "compute_dtype": "bfloat16"
+    }
+  }
+}
+(macreduce-lab) edmund@Edmunds-MacBook-Pro MacReduce % uv run macreduce federation worker --mode split --data-size 4096 \
+  --client m4-pro-gpu --output runs/federation-split-5/m4-pro-gpu
+=== data 4096: loading m4-pro-gpu (model + LoRA); first load can take a minute...
+Fetching 9 files: 100%|████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████| 9/9 [00:00<00:00, 1812.32it/s]
+Download complete:                                                                                                                                                             |  0.00B            
+Reconstruction complete: |                                                                                                                                            |  0.00B /  0.00B            
+m4-pro-gpu: 100%|████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████| 2/2 [00:01<00:00,  1.44step/s, loss=3.7700, tokens=1024]
+ready placement={'device': 'gpu', 'compute_dtype': 'bfloat16'}
+m4-pro-gpu: model loaded; waiting for coordinator at gautams-macbook-air-1:8765 (start the coordinator after all workers print ready)
+m4-pro-gpu: connecting to gautams-macbook-air-1:8765
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:idle MacBook Air (199):idle V2218:offline
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (15m00s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m58s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m55s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m53s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m51s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m49s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m46s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m44s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m42s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m40s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m37s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m35s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m32s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m30s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m28s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m26s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m23s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m21s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m19s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m16s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m14s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m12s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m10s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m07s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m05s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m03s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m01s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m58s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m56s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m54s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m52s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m49s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m47s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m45s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m43s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m40s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m38s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m36s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m33s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m31s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m29s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m27s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m24s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m22s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m20s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m17s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m15s reconnect budget)
+m4-pro-gpu: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (13m13s reconnect budget)
+INFO :      
+INFO :      Received: get_properties message 4bf4c3b6-83bc-46d5-8b2e-db4fa66c38ee
+I1201 23:28:35.645641 7870437 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+I1201 23:28:35.698772 7870437 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+MLflow: worker m4-pro-gpu -> http://gautams-macbook-air-1:5050 run b7519279289a4f28bb70b7375b59fc5d
+MLflow UI: open Model training (left sidebar), not GenAI; hard-refresh the run after it finishes
+I1201 23:28:36.838135 7870437 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+m4-pro-gpu: hello version 0/25
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message cb78aa51-4377-412f-9f45-e02b33a3f31b
+m4-pro-gpu: round 1/25 training 32 local steps
+m4-pro-gpu: 100%|█████████████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:26<00:00,  1.19step/s, loss=3.5679, tokens=16384]
+m4-pro-gpu: round 1/25 compute=26.9s loss=3.9351 tokens=16384 encoded=6049646B peak=2.26GB; sending
+m4-pro-gpu: update sent; idle until next hello
+I1201 23:29:12.400263 7870437 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 9994eadd-1d46-4a2a-962d-57a26bbafed2
+m4-pro-gpu: hello version 1/25
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 835147d6-ca57-460f-a70b-a02c7208bcef
+m4-pro-gpu: round 2/25 training 32 local steps
+m4-pro-gpu: 100%|█████████████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:27<00:00,  1.18step/s, loss=3.5147, tokens=16384]
+m4-pro-gpu: round 2/25 compute=27.2s loss=3.5558 tokens=16384 encoded=6049646B peak=2.26GB; sending
+m4-pro-gpu: update sent; idle until next hello
+I1201 23:30:56.458095 7870437 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 85b0893e-6d58-43e2-a587-dac47938502f
+m4-pro-gpu: hello version 2/25
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 2b71fe26-50d6-4deb-8b72-acd74412b9f0
+m4-pro-gpu: round 3/25 training 32 local steps
+m4-pro-gpu: 100%|█████████████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:28<00:00,  1.13step/s, loss=3.3188, tokens=16384]
+m4-pro-gpu: round 3/25 compute=28.4s loss=3.2333 tokens=16384 encoded=6049646B peak=2.26GB; sending
+m4-pro-gpu: update sent; idle until next hello
+I1201 23:32:40.662974 7870437 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 9b9214c6-bd94-42f8-80a5-549191ad70bd
+m4-pro-gpu: hello version 3/25
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 907eb642-8718-47fb-b8c8-c719f493d182
+m4-pro-gpu: round 4/25 training 32 local steps
+m4-pro-gpu: 100%|█████████████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:30<00:00,  1.04step/s, loss=3.3122, tokens=16384]
+m4-pro-gpu: round 4/25 compute=30.7s loss=3.2099 tokens=16384 encoded=6049646B peak=2.26GB; sending
+m4-pro-gpu: update sent; idle until next hello
+I1201 23:34:20.195939 7870437 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 015a323c-a124-4da5-a76e-2a421753c122
+m4-pro-gpu: hello version 4/25
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 6bd868f7-8164-4caa-9abc-57a6998a2e9e
+m4-pro-gpu: round 5/25 training 32 local steps
+m4-pro-gpu: 100%|█████████████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:30<00:00,  1.06step/s, loss=2.8732, tokens=16384]
+m4-pro-gpu: round 5/25 compute=30.2s loss=3.2721 tokens=16384 encoded=6049646B peak=2.26GB; sending
+m4-pro-gpu: update sent; idle until next hello
+I1201 23:36:07.766274 7870437 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 898bab4d-de45-4cc2-88ce-87f456bb7afe
+m4-pro-gpu: hello version 5/25
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 17a56b53-075e-4340-b1bd-84f841935c4f
+m4-pro-gpu: round 6/25 training 32 local steps
+m4-pro-gpu: 100%|█████████████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:26<00:00,  1.19step/s, loss=2.9205, tokens=16384]
+m4-pro-gpu: round 6/25 compute=26.9s loss=3.0876 tokens=16384 encoded=6049646B peak=2.26GB; sending
+m4-pro-gpu: update sent; idle until next hello
+I1201 23:37:44.228142 7870437 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message ff79d535-2cf1-4c77-a830-ebf714c9a343
+m4-pro-gpu: hello version 6/25
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message abf93930-df66-4cbc-bb09-427a3726f8de
+m4-pro-gpu: round 7/25 training 32 local steps
+m4-pro-gpu: 100%|█████████████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:26<00:00,  1.19step/s, loss=3.1394, tokens=16384]
+m4-pro-gpu: round 7/25 compute=26.8s loss=3.1518 tokens=16384 encoded=6049646B peak=2.26GB; sending
+m4-pro-gpu: update sent; idle until next hello
+I1201 23:39:23.471055 7870437 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 1cabaab7-13a5-470f-995c-e78ee0fca3a1
+m4-pro-gpu: hello version 7/25
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 54b5598f-8615-4d65-aec7-0ce8eb3c105b
+m4-pro-gpu: round 8/25 training 32 local steps
+m4-pro-gpu: 100%|█████████████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:27<00:00,  1.18step/s, loss=3.3304, tokens=16384]
+m4-pro-gpu: round 8/25 compute=27.0s loss=3.1185 tokens=16384 encoded=6049646B peak=2.26GB; sending
+m4-pro-gpu: update sent; idle until next hello
+I1201 23:41:02.130219 7870437 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 496a69db-59e2-4f5d-8cfd-1eb4bc2fae62
+m4-pro-gpu: hello version 8/25
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 08f2793b-a550-4b2d-88de-f1f1970d7b6a
+m4-pro-gpu: round 9/25 training 32 local steps
+m4-pro-gpu: 100%|█████████████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:26<00:00,  1.19step/s, loss=2.7697, tokens=16384]
+m4-pro-gpu: round 9/25 compute=26.8s loss=3.1006 tokens=16384 encoded=6049646B peak=2.26GB; sending
+m4-pro-gpu: update sent; idle until next hello
+I1201 23:42:37.765240 7870437 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 89587bc0-43fc-4d9a-9848-915aea01e44c
+m4-pro-gpu: hello version 9/25
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message a544ce69-2908-44e6-b5de-c1f59c7a8117
+m4-pro-gpu: round 10/25 training 32 local steps
+m4-pro-gpu: 100%|█████████████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:26<00:00,  1.19step/s, loss=3.4581, tokens=16384]
+m4-pro-gpu: round 10/25 compute=26.9s loss=3.0478 tokens=16384 encoded=6049646B peak=2.26GB; sending
+m4-pro-gpu: update sent; idle until next hello
+I1201 23:44:11.547084 7870437 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message c28526e4-aec7-4c68-b500-13d980cdd341
+m4-pro-gpu: hello version 10/25
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 7eaa373b-1b6f-4a8d-9a0b-b931b161451a
+m4-pro-gpu: round 11/25 training 32 local steps
+m4-pro-gpu: 100%|█████████████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:26<00:00,  1.19step/s, loss=3.2236, tokens=16384]
+m4-pro-gpu: round 11/25 compute=26.8s loss=3.0568 tokens=16384 encoded=6049646B peak=2.26GB; sending
+m4-pro-gpu: update sent; idle until next hello
+I1201 23:45:48.943340 7870437 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message b1f530b4-f9ae-4b89-b4a2-b4332bc093b5
+m4-pro-gpu: hello version 11/25
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message efb938d3-78fc-48ee-909c-9acc815b1da0
+m4-pro-gpu: round 12/25 training 32 local steps
+m4-pro-gpu: 100%|█████████████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:26<00:00,  1.20step/s, loss=2.9539, tokens=16384]
+m4-pro-gpu: round 12/25 compute=26.6s loss=2.9410 tokens=16384 encoded=6049646B peak=2.26GB; sending
+m4-pro-gpu: update sent; idle until next hello
+I1201 23:47:31.385842 7870437 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 987e04d9-5872-42a8-bbf1-7f80a66fe0df
+m4-pro-gpu: hello version 12/25
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message af3e2ea8-4ff0-4154-b352-efc78579ac23
+m4-pro-gpu: round 13/25 training 32 local steps
+m4-pro-gpu: 100%|█████████████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:27<00:00,  1.16step/s, loss=2.9150, tokens=16384]
+m4-pro-gpu: round 13/25 compute=27.5s loss=2.9804 tokens=16384 encoded=6049646B peak=2.26GB; sending
+m4-pro-gpu: update sent; idle until next hello
+I1201 23:49:08.841227 7870437 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message d1129094-55a9-4dd7-9b67-6c336dc2065f
+m4-pro-gpu: hello version 13/25
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message d6a84df6-1e9c-4250-b6df-3c100fccb86e
+m4-pro-gpu: round 14/25 training 32 local steps
+m4-pro-gpu: 100%|█████████████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:26<00:00,  1.21step/s, loss=3.2715, tokens=16384]
+m4-pro-gpu: round 14/25 compute=26.4s loss=3.0302 tokens=16384 encoded=6049646B peak=2.26GB; sending
+m4-pro-gpu: update sent; idle until next hello
+I1201 23:50:44.029993 7870437 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 784ecc56-deae-4997-bb8c-22623d789fc9
+m4-pro-gpu: hello version 14/25
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 2eb1a4af-ce76-4c43-9be4-28bea23f2b15
+m4-pro-gpu: round 15/25 training 32 local steps
+m4-pro-gpu: 100%|█████████████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:26<00:00,  1.20step/s, loss=3.3127, tokens=16384]
+m4-pro-gpu: round 15/25 compute=26.6s loss=2.8380 tokens=16384 encoded=6049646B peak=2.26GB; sending
+m4-pro-gpu: update sent; idle until next hello
+I1201 23:52:17.708504 7870437 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 9426010f-a11a-41cf-a6d2-36ba180e42b1
+m4-pro-gpu: hello version 15/25
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message f1c63b6e-d73e-41b4-8be3-2ec6b10c9caa
+m4-pro-gpu: round 16/25 training 32 local steps
+m4-pro-gpu: 100%|█████████████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:26<00:00,  1.21step/s, loss=3.0699, tokens=16384]
+m4-pro-gpu: round 16/25 compute=26.4s loss=2.9545 tokens=16384 encoded=6049646B peak=2.26GB; sending
+m4-pro-gpu: update sent; idle until next hello
+I1201 23:53:55.465553 7870437 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 9f022629-abd2-4edc-9bc3-a598b69bcad8
+m4-pro-gpu: hello version 16/25
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message ee662aef-0124-4737-b839-19bf4edf4e4e
+m4-pro-gpu: round 17/25 training 32 local steps
+m4-pro-gpu: 100%|█████████████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:26<00:00,  1.21step/s, loss=3.1728, tokens=16384]
+m4-pro-gpu: round 17/25 compute=26.4s loss=2.8743 tokens=16384 encoded=6049646B peak=2.26GB; sending
+m4-pro-gpu: update sent; idle until next hello
+I1201 23:55:36.250907 7870437 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 19ff5a88-3816-45db-a87d-75d031a738e9
+m4-pro-gpu: hello version 17/25
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 966c03ed-ad94-47b2-a278-2f61775c4e21
+m4-pro-gpu: round 18/25 training 32 local steps
+m4-pro-gpu: 100%|█████████████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:27<00:00,  1.16step/s, loss=2.8529, tokens=16384]
+m4-pro-gpu: round 18/25 compute=27.5s loss=2.9706 tokens=16384 encoded=6049646B peak=2.26GB; sending
+m4-pro-gpu: update sent; idle until next hello
+I1201 23:57:16.331680 7870437 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 07052560-06b6-4b2d-82f6-7f8e1f804e1f
+m4-pro-gpu: hello version 18/25
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 46740d82-8c8f-41bb-a09b-ed76bf48b92e
+m4-pro-gpu: round 19/25 training 32 local steps
+m4-pro-gpu: 100%|█████████████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:26<00:00,  1.20step/s, loss=2.7325, tokens=16384]
+m4-pro-gpu: round 19/25 compute=26.7s loss=2.8566 tokens=16384 encoded=6049646B peak=2.26GB; sending
+m4-pro-gpu: update sent; idle until next hello
+I1201 23:59:00.749124 7870437 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 4b970966-9b62-4c49-b2a9-929d6af7f181
+m4-pro-gpu: hello version 19/25
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 4a728325-eafd-4dcc-b929-38bdb73f709f
+m4-pro-gpu: round 20/25 training 32 local steps
+m4-pro-gpu: 100%|█████████████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:26<00:00,  1.19step/s, loss=2.9854, tokens=16384]
+m4-pro-gpu: round 20/25 compute=26.9s loss=2.8119 tokens=16384 encoded=6049646B peak=2.26GB; sending
+m4-pro-gpu: update sent; idle until next hello
+I1202 00:00:46.507413 7870437 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 8baaacde-e45c-4265-9eb4-749037820cb5
+m4-pro-gpu: hello version 20/25
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 50c3dcfd-94f3-46bd-9309-507dc543a304
+m4-pro-gpu: round 21/25 training 32 local steps
+m4-pro-gpu: 100%|█████████████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:26<00:00,  1.20step/s, loss=2.9570, tokens=16384]
+m4-pro-gpu: round 21/25 compute=26.8s loss=2.8278 tokens=16384 encoded=6049646B peak=2.26GB; sending
+m4-pro-gpu: update sent; idle until next hello
+I1202 00:02:33.827305 7870437 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message b14b6bcc-4355-4eb3-9e43-c9244e6a7071
+m4-pro-gpu: hello version 21/25
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 22787831-b583-4178-972f-ceb3fe25fa74
+m4-pro-gpu: round 22/25 training 32 local steps
+m4-pro-gpu: 100%|█████████████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:26<00:00,  1.19step/s, loss=3.2428, tokens=16384]
+m4-pro-gpu: round 22/25 compute=26.9s loss=2.7892 tokens=16384 encoded=6049646B peak=2.26GB; sending
+m4-pro-gpu: update sent; idle until next hello
+I1202 00:04:18.472095 7870437 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message e549f1b0-e582-4dd4-a62d-eee72f6ef528
+m4-pro-gpu: hello version 22/25
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 8a00b2e3-866c-4684-b8b8-1cd1ac055715
+m4-pro-gpu: round 23/25 training 32 local steps
+m4-pro-gpu: 100%|█████████████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:26<00:00,  1.20step/s, loss=2.9758, tokens=16384]
+m4-pro-gpu: round 23/25 compute=26.7s loss=2.7755 tokens=16384 encoded=6049646B peak=2.26GB; sending
+m4-pro-gpu: update sent; idle until next hello
+I1202 00:06:02.112572 7870437 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 9d0359d7-2235-4f71-8fae-315057b19e31
+m4-pro-gpu: hello version 23/25
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message bd286734-9cfd-48dc-a13e-75eb356a8a43
+m4-pro-gpu: round 24/25 training 32 local steps
+m4-pro-gpu: 100%|█████████████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:26<00:00,  1.22step/s, loss=2.7264, tokens=16384]
+m4-pro-gpu: round 24/25 compute=26.2s loss=2.8667 tokens=16384 encoded=6049646B peak=2.26GB; sending
+m4-pro-gpu: update sent; idle until next hello
+I1202 00:07:47.919859 7870437 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message b08a44fd-5756-4af9-bf74-2fcd14d4d03d
+m4-pro-gpu: hello version 24/25
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 145f577e-e60d-4622-ad1d-aa1c3783db22
+m4-pro-gpu: round 25/25 training 32 local steps
+m4-pro-gpu: 100%|█████████████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:26<00:00,  1.20step/s, loss=2.6774, tokens=16384]
+m4-pro-gpu: round 25/25 compute=26.8s loss=2.8310 tokens=16384 encoded=6049646B peak=2.26GB; sending
+m4-pro-gpu: update sent; idle until next hello
+I1202 00:09:25.931652 7870437 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: reconnect message 95c44218-fb18-42bc-be6e-4f586f3a6324
+INFO :      Disconnect and shut down
+m4-pro-gpu: session ended after the final round (25)
+🏃 View run 4096-44ad985f-m4-pro-gpu at: http://gautams-macbook-air-1:5050/#/experiments/1/runs/b7519279289a4f28bb70b7375b59fc5d
+🧪 View experiment at: http://gautams-macbook-air-1:5050/#/experiments/1
+MLflow: worker m4-pro-gpu closed; 295 sends, 0 failed
+{
+  "phases": [
+    {
+      "data_size": "4096",
+      "client": "m4-pro-gpu",
+      "checkpoint": "runs/federation-split-5/m4-pro-gpu/data-4096"
+    }
+  ],
+  "scope": "explicit fixed-round pilot; hardware batch/sync calibration is TODO"
+}
+(macreduce-lab) edmund@Edmunds-MacBook-Pro MacReduce % 
