@@ -20,9 +20,26 @@ from macreduce.train.finetune import DATASET_REVISION, DEFAULT_RECIPE, TRAIN_MOD
 from .wire import CODECS
 
 # gpu_ane: the last decoder block on the Neural Engine. ane: every decoder block on the Neural
-# Engine, with embedding, head, loss and AdamW on the GPU. split: a gpu and an ane client per Mac.
+# Engine, with embedding, head, loss and AdamW on the GPU. split: gpu and/or ane per Mac
+# (machines.<id>.split.devices; default both).
 MODES = {"gpu": ("gpu",), "gpu_ane": ("gpu_ane",), "ane": ("ane",), "split": ("gpu", "ane")}
 COMPUTE_DTYPES = ("float32", "float16", "bfloat16")
+
+
+def split_devices(mode: str, settings: dict) -> tuple[str, ...]:
+    """Which logical clients this machine starts in ``mode``. Default is every device in MODES."""
+    allowed = MODES[mode]
+    extra = settings.get("split") if mode == "split" else None
+    if not isinstance(extra, dict) or extra.get("devices") is None:
+        return allowed
+    devices = extra["devices"]
+    if not isinstance(devices, list) or not devices:
+        raise ValueError("split.devices must be a non-empty list of gpu and/or ane")
+    if any(device not in allowed for device in devices):
+        raise ValueError("split.devices may only list gpu and ane")
+    if len(set(devices)) != len(devices):
+        raise ValueError("split.devices must not repeat a device")
+    return tuple(devices)
 
 
 def fingerprint(value) -> str:
@@ -89,7 +106,7 @@ def load_plan(path: Path, mode: str | None = None, data_size: str | None = None)
             raise ValueError("machine IDs must be short lowercase names with hyphens")
         if not isinstance(settings, dict):
             raise ValueError("machine settings must be a mapping")
-        for device in MODES[mode]:
+        for device in split_devices(mode, settings):
             local = {**settings, **settings.get(device, {})}
             if mode == "split" and isinstance(settings.get("split"), dict):
                 extra = settings["split"].get(device)
@@ -131,6 +148,8 @@ def load_plan(path: Path, mode: str | None = None, data_size: str | None = None)
                 "compute_dtype": compute_dtype, "compile_step": compile_step,
                 "ane_compress": ane_compress,
             })
+    if not clients:
+        raise ValueError("mode produced no clients")
     total = sum(row["weight"] for row in clients)
     for row in clients:
         row["weight"] /= total

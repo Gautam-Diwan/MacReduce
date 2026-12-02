@@ -17,7 +17,7 @@ The M4 Air 24 GB runs a CPU NumPy coordinator **and a separate local training pr
 - `--mode gpu`: three logical clients, one GPU per Mac. Each client must pass a real forward/backward preflight.
 - `--mode gpu_ane`: three combined clients: blocks 0–26 on the GPU, block 27 on the Neural Engine. All share the same adapter schema; a compile or execution failure aborts that client, without falling back to GPU.
 - `--mode ane`: three clients with every decoder block on the Neural Engine, one forward and one backward program per block. Embedding, head, loss and AdamW stay on the GPU. Engine clients compute in float16.
-- `--mode split`: six identities, a `gpu` and an `ane` client per Mac, each its own process. On the M4 MacBook Pro 16 GB, a concurrent split preflight raised system-wide used memory by about 7.1 GiB, to 14.45 of 16 GiB with other applications open ([record](../../evidence/ane-only-training-phase4-2026-11-30/README.md)). No federated `ane` or `split` run has been done, and the M4 Air and the M1 are untested in either mode.
+- `--mode split`: one `gpu` and/or `ane` process per Mac (`machines.<id>.split.devices`). Default is **five** identities: GPU+ANE on each M4, GPU-only on the M1. Set `devices: [gpu, ane]` on the M1 for six. On the M4 MacBook Pro 16 GB, a concurrent split preflight raised system-wide used memory by about 7.1 GiB ([record](../../evidence/ane-only-training-phase4-2026-11-30/README.md)). A six-worker attempt stalled waiting on M1 ANE. Federated split (five- or six-client) is unrun to completion.
 
 List identities and settings without loading models:
 
@@ -157,23 +157,52 @@ uv run macreduce federation coordinator --mode gpu_ane --host tailscale --data-s
 
 Install `mactop` on **every** Mac (`brew install mactop`). Sampling starts even if `MACREDUCE_TRACKING_URI` is unset; without mactop the power series are absent, not zero. Keep MLflow on the Air for the live view.
 
-## Start a split run (GPU process + ANE process per Mac)
+## Start a split run (five workers: GPU+ANE on the M4s, GPU only on the M1)
 
-Six Flower identities, still 25×32. The M1 turns gradient checkpointing on for both of its processes. 8 GB may not hold two replicas (16 GB split preflight ~7.1 GiB). Two terminals per Mac; only one mactop per machine (the second worker records `shared`).
+**Do not resume** a six-client directory. New plan hash, **1/5** weights, **five-way** shards. Stop the stalled M1 ANE worker; start a new tree `runs/federation-split-5/`. Every Mac must run this config (`machines.m1-air.split.devices: [gpu]`).
+
+M4s: two processes each. M1: **one** GPU worker (`grad_checkpoint`). FixedCohort waits for all five. M4 ANE can still set the round time. **One mactop per Mac.** Same `.env` / MLflow. `uv sync --extra ane` on the M4s.
 
 ```sh
-# Air: GPU worker, ANE worker, then coordinator (three terminals besides MLflow)
-uv run macreduce federation worker --mode split --data-size 4096 \
-  --client m4-air-gpu --output runs/federation-split/m4-air-gpu
-uv run macreduce federation worker --mode split --data-size 4096 \
-  --client m4-air-ane --output runs/federation-split/m4-air-ane
-# Pro / M1: the same pair with m4-pro-* / m1-air-*
+uv run macreduce federation plan --mode split --data-size 4096
+# Expect five ids: m4-pro-gpu, m4-pro-ane, m4-air-gpu, m4-air-ane, m1-air-gpu
 
-uv run macreduce federation coordinator --mode split --host tailscale --data-size 4096 \
-  --output runs/federation-split/coordinator
+# M4 Air
+uv run macreduce federation check --mode split --client m4-air-gpu --execute
+uv run macreduce federation check --mode split --client m4-air-ane --execute
+# M4 Pro
+uv run macreduce federation check --mode split --client m4-pro-gpu --execute
+uv run macreduce federation check --mode split --client m4-pro-ane --execute
+# M1: GPU only
+uv run macreduce federation check --mode split --client m1-air-gpu --execute
 ```
 
-Preflight `m4-air-gpu`, `m4-air-ane`, and the four remote ids with `--mode split --execute` before the timed run.
+Workers first. Wait until **all five** print `ready placement=` and `waiting for coordinator`.
+
+```sh
+# M4 Air
+uv run macreduce federation worker --mode split --data-size 4096 \
+  --client m4-air-gpu --output runs/federation-split-5/m4-air-gpu
+uv run macreduce federation worker --mode split --data-size 4096 \
+  --client m4-air-ane --output runs/federation-split-5/m4-air-ane
+
+# M4 Pro
+uv run macreduce federation worker --mode split --data-size 4096 \
+  --client m4-pro-gpu --output runs/federation-split-5/m4-pro-gpu
+uv run macreduce federation worker --mode split --data-size 4096 \
+  --client m4-pro-ane --output runs/federation-split-5/m4-pro-ane
+
+# M1 Air — GPU only; do not start m1-air-ane
+uv run macreduce federation worker --mode split --data-size 4096 \
+  --client m1-air-gpu --output runs/federation-split-5/m1-air-gpu
+```
+
+```sh
+uv run macreduce federation coordinator --mode split --host tailscale --data-size 4096 \
+  --output runs/federation-split-5/coordinator
+```
+
+Wait for **Flower coordinator listening**. Eval on GPU. MLflow: **Model training**. Resume the five `--output` paths with `--mode split`. Six-client split is `split.devices: [gpu, ane]` on the M1 and a different output root.
 
 ## Packed single-Mac control (no FedAvg)
 

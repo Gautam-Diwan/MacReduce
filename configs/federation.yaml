@@ -52,11 +52,10 @@ machines:
     ane:
       compute_dtype: float16
       ane_compress: auto
-    # Two full replicas on 8 GB. Unmeasured; a concurrent split preflight on 16 GB used ~7.1 GiB.
+    # Default split is five clients: M4 GPU+ANE, M1 GPU only. Restore six with devices: [gpu, ane].
     split:
+      devices: [gpu]
       gpu:
-        grad_checkpoint: true
-      ane:
         grad_checkpoint: true
 training:
   local_steps: 32
@@ -69,8 +68,9 @@ training:
   round_timeout: 1800
 data:
   presets:
-    # Same 4,096 lines as the single-Mac reference, split three ways (266-273 rows per Mac).
-    # 25 x 32 = 800 steps per Mac.
+    # Same 4,096 lines as the single-Mac reference. gpu/gpu_ane/ane: three-way shards
+    # (266-273 rows per Mac). split: one shard per client (five-way with M1 GPU-only).
+    # 25 x 32 = 800 steps per client.
     "4096":
       train_examples: 4096
       rounds: 25

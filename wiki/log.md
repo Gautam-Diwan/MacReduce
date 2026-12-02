@@ -623,3 +623,10 @@ Inspected scope: `runs/federation-gpu-ane/` (all three workers + coordinator), `
 
 - **Measured:** Flower `gpu_ane` 25 rounds, 0 failures, GPU-eval test **28.17**, val **28.91**. M4 retries ~1500, M1 0. Peak MLX 4.30 GB. [report](experiments/2026-11-30-three-mac-gpu-ane-4096.md), [evidence](../evidence/federation-gpu-ane-2026-11-30/README.md).
 - **Fixed:** eval child no longer calls MLflow; the parent publishes `evaluations.jsonl`. UI: Model training, not GenAI. Local `--mode split` documented as two independent trains (not one-Mac half/half FedAvg).
+
+## 2026-12-01 — Split default is five clients (M1 GPU only)
+
+Inspected scope: `federation/plan.py` `split_devices`, `configs/federation.yaml` `machines.m1-air.split.devices`.
+
+- **Implemented:** `split.devices` lists which of `gpu`/`ane` a Mac starts. Default `[gpu]` on the M1 after a six-worker attempt stalled on M1 ANE. Equal 1/5 weights; new plan hash. Restore six with `devices: [gpu, ane]`.
+- **Not measured:** five-client FedAvg. Do not resume a six-client output directory.

@@ -312,7 +312,7 @@ def execute(args, get_token):
                                "compression; each device requires execution preflight",
                     "ane": "every decoder block on the Neural Engine, head/loss/AdamW on the GPU; "
                            "each device requires execution preflight",
-                    "split": "gpu plus ane client per Mac (six identities); M1 checkpoints",
+                    "split": "gpu and/or ane per Mac (split.devices; default M1 GPU-only)",
                 }})
             elif action == "prepare":
                 from macreduce.train.finetune import prepare_dataset

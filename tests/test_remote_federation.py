@@ -152,7 +152,7 @@ def test_join_wait_is_not_counted_as_hello(tmp_path):
 
 
 def test_modes_configurable_batches_and_disjoint_shards():
-    for mode, count in [("gpu", 3), ("gpu_ane", 3), ("ane", 3), ("split", 6)]:
+    for mode, count in [("gpu", 3), ("gpu_ane", 3), ("ane", 3), ("split", 5)]:
         config = plan(mode)
         assert len(config["clients"]) == count
         assert sum(row["weight"] for row in config["clients"]) == pytest.approx(1)
@@ -340,7 +340,7 @@ def test_local_controls_match_federated_steps_or_tokens():
     combined = load_plan(Path("configs/federation.yaml"), "gpu_ane")
     assert configure_control(combined, "equal-tokens")["rounds"] == 75
     split = load_plan(Path("configs/federation.yaml"), "split")
-    assert configure_control(split, "equal-tokens")["rounds"] == 150
+    assert configure_control(split, "equal-tokens")["rounds"] == 125
     assert local_client_id(combined, None) == "m4-air-gpu_ane"
     assert local_client_id(load_plan(Path("configs/federation.yaml"), "ane"), None) == "m4-air-ane"
     assert local_client_id(split, "m4-air-ane") == "m4-air-ane"
@@ -351,7 +351,11 @@ def test_local_controls_match_federated_steps_or_tokens():
 def test_engine_clients_need_float16_and_split_pairs_gpu_with_ane(tmp_path):
     split = plan("split")
     devices = [(row["machine"], row["device"]) for row in split["clients"]]
-    assert devices == [(m, d) for m in ("m4-pro", "m4-air", "m1-air") for d in ("gpu", "ane")]
+    assert devices == [
+        ("m4-pro", "gpu"), ("m4-pro", "ane"),
+        ("m4-air", "gpu"), ("m4-air", "ane"),
+        ("m1-air", "gpu"),
+    ]
     assert {row["compute_dtype"] for row in split["clients"] if row["device"] == "ane"} == {"float16"}
     assert [row["id"] for row in plan("ane")["clients"]] == ["m4-pro-ane", "m4-air-ane", "m1-air-ane"]
     body = yaml.safe_load(Path("configs/federation.yaml").read_text())
@@ -372,13 +376,37 @@ def test_gpu_ane_and_split_keep_k32_and_chip_compress():
     assert {row["ane_compress"] for row in combined["clients"]} == {"auto"}
     assert {row["compute_dtype"] for row in combined["clients"]} == {"float16"}
     split = load_plan(Path("configs/federation.yaml"), "split")
-    assert len(split["clients"]) == 6 and split["local_steps"] == 32
+    assert len(split["clients"]) == 5 and split["local_steps"] == 32
+    assert [row["id"] for row in split["clients"]] == [
+        "m4-pro-gpu", "m4-pro-ane", "m4-air-gpu", "m4-air-ane", "m1-air-gpu",
+    ]
     m1 = [row for row in split["clients"] if row["machine"] == "m1-air"]
     assert all(row["grad_checkpoint"] is True for row in m1)
+    assert all(row["weight"] == pytest.approx(0.2) for row in split["clients"])
     m4 = [row for row in split["clients"] if row["machine"] != "m1-air"]
     assert all(row["grad_checkpoint"] is False for row in m4)
     assert all(row["ane_compress"] == "auto" for row in split["clients"] if row["device"] == "ane")
     assert all(row["ane_compress"] is None for row in split["clients"] if row["device"] == "gpu")
+
+
+def test_split_devices_can_restore_m1_ane(tmp_path):
+    body = yaml.safe_load(Path("configs/federation.yaml").read_text())
+    body["machines"]["m1-air"]["split"] = {
+        "devices": ["gpu", "ane"],
+        "gpu": {"grad_checkpoint": True},
+        "ane": {"grad_checkpoint": True},
+    }
+    path = tmp_path / "federation.yaml"
+    path.write_text(yaml.safe_dump(body))
+    six = load_plan(path, "split")
+    assert {row["id"] for row in six["clients"]} == {
+        "m4-pro-gpu", "m4-pro-ane", "m4-air-gpu", "m4-air-ane", "m1-air-gpu", "m1-air-ane",
+    }
+    assert len(six["clients"]) == 6
+    body["machines"]["m1-air"]["split"]["devices"] = ["ane", "ane"]
+    path.write_text(yaml.safe_dump(body))
+    with pytest.raises(ValueError, match="must not repeat"):
+        load_plan(path, "split")
 
 
 def test_tailscale_status_classifies_direct_derp_and_drops_addresses():

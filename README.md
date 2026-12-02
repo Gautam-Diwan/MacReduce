@@ -233,7 +233,17 @@ uv run macreduce federation check --mode split --client m4-pro-gpu --execute
 uv run macreduce federation check --mode split --client m4-pro-ane --execute
 ```
 
-The `ane` client's preflight passed on the M4 MacBook Pro 16 GB. Running a `split` pair there at the same time raised system-wide used memory from 7.34 to 14.45 of 16 GiB (about +7.1 GiB), with 0.8 GiB of swap growth over 82 s. Other applications were open, so the increase, not the peak, is the better estimate; a longer run may use more. See the [Phase 4 record](evidence/ane-only-training-phase4-2026-11-30/README.md). `split` on the M1 8 GB is unlikely to fit (inferred). The M4 Air and the M1 have not run either engine mode. A full federated run in `ane` or `split` has not been done.
+The `ane` client's preflight passed on the M4 MacBook Pro 16 GB. Running a `split` pair there at the same time raised system-wide used memory from 7.34 to 14.45 of 16 GiB (about +7.1 GiB). See the [Phase 4 record](evidence/ane-only-training-phase4-2026-11-30/README.md). Default `--mode split` is **five** workers (M1 GPU only). Sync this config on all Macs; do not resume a six-client directory.
+
+```sh
+uv run macreduce federation worker --mode split --data-size 4096 \
+  --client m4-air-gpu --output runs/federation-split-5/m4-air-gpu
+uv run macreduce federation worker --mode split --data-size 4096 \
+  --client m4-air-ane --output runs/federation-split-5/m4-air-ane
+# Pro: m4-pro-gpu / m4-pro-ane. M1: m1-air-gpu only.
+uv run macreduce federation coordinator --mode split --host tailscale --data-size 4096 \
+  --output runs/federation-split-5/coordinator
+```
 
 ### Resume an interrupted run
 
