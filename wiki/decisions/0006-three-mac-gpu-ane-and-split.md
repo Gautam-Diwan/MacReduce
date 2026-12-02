@@ -52,6 +52,6 @@ The 2026-11-29 GPU run missed M1 `system.jsonl` because sampling started only af
 
 ## Revisit when
 
-- A three-Mac `gpu_ane` run committed 25 rounds (test 28.17). Five-client split committed 25 rounds (test 26.04; M4 ANE retries ~6300). Revisit after the cotangent ladder starts at peak 256. Do not retry 28-block ANE as a second replica on the M1.
+- A three-Mac `gpu_ane` run committed 25 rounds (test 28.17). Five-client split committed 25 rounds (test 26.04; M4 ANE retries ~6300 while already starting at peak 256). Code now sticks the last finite peak per block and re-probes 256 every 32 rows; retry collapse is unmeasured. Do not retry 28-block ANE as a second replica on the M1.
 - Packed-step time with `compress=int4`/`int8` is slower than dense bake on that Mac: set `ane_compress` off for that device.
 - Split GPU-client step time with the ANE process running is much worse than GPU-only: revisit AdamW/head on CPU ([0005](0005-ane-only-placement.md)).

@@ -3,7 +3,13 @@ import os
 import numpy as np
 import pytest
 
-from macreduce.ane.backprop import BACKWARD_PEAKS, LayerStats, candidate_scales, loss_scale
+from macreduce.ane.backprop import (
+    BACKWARD_PEAKS,
+    STICKY_PROBE_EVERY,
+    LayerStats,
+    candidate_scales,
+    loss_scale,
+)
 from macreduce.ane.qwen_block import FACTORS, attention_mask, lora_leaves, mask_for
 from macreduce.ane.stack import (
     _ane_layer_count,
@@ -94,6 +100,21 @@ def test_loss_scale_lifts_a_small_cotangent_to_the_first_peak():
     scales = candidate_scales(small)
     assert [target for target, _scale in scales] == list(BACKWARD_PEAKS)
     assert scales[1][1] == pytest.approx(64_000.0, rel=1e-3)
+    sticky = candidate_scales(small, start_peak=64.0)
+    assert [target for target, _scale in sticky] == list(BACKWARD_PEAKS[1:])
+    assert candidate_scales(small, start_peak=512.0)[0][0] == BACKWARD_PEAKS[0]
+
+
+def test_layer_stats_stick_below_256_then_reprobe():
+    stats = LayerStats(0)
+    assert stats.next_start_peak() == 256.0
+    stats.note_backward(64.0, 1, np.array([1e-3], np.float32))
+    assert stats.sticky_peak == 64.0
+    assert stats.next_start_peak() == 64.0
+    stats.backward_rows = STICKY_PROBE_EVERY
+    assert stats.next_start_peak() == 256.0
+    stats.note_backward(256.0, 0, np.array([1e-3], np.float32))
+    assert stats.next_start_peak() == 256.0
 
 
 def test_attention_mask_is_causal_and_hides_padding():

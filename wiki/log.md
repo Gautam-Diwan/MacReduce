@@ -644,3 +644,10 @@ Inspected scope: `runs/federation-split-5/` coordinator `evaluations.jsonl` / `r
 
 - **Measured:** Flower split, five clients, 25/25, 5/0. GPU-eval test **26.04**, full val **26.74** vs GPU FedAvg **25.10 / 25.83** and gpu_ane **28.17 / 28.91**. M4 ANE retries 6323 / 6473; peak MLX 0.82 GB. M1 GPU mean 80.5 s, no mactop. [report](experiments/2026-12-01-five-client-split-4096.md), [evidence](../evidence/federation-split-5-2026-12-01/README.md).
 - **Inferred:** 40% ANE in FedAvg plus five-way shards explain +0.94 ppl vs three GPU clients. Do not restore M1 ANE.
+
+## 2026-12-02 — Sticky ANE cotangent peak (256 already first)
+
+Inspected scope: `src/macreduce/ane/backprop.py`, five-client logs (printed peaks 64/16/4).
+
+- **Code:** `BACKWARD_PEAKS` already started at 256 on the five-client run. Each `LayerStats` now keeps `sticky_peak` and `candidate_scales(..., start_peak=)` skips higher rungs; re-probe 256 every 32 rows.
+- **Hypothesis:** overflowing blocks stop paying a 256 retry every packed row; five-client ~6300 retries should drop. Unmeasured. LoRA-A quality at sticky 64 vs always-256 is unmeasured.

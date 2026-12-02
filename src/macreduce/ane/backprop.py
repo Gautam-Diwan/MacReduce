@@ -13,8 +13,9 @@ The engine computes in fp16, so the host rescales each cotangent before the
 backward call (``candidate_scales``) and divides the results back. An overflow
 on this M4 shows up as inf (measured for add, multiply, matmul, and
 reduce_sum), so a nonfinite result retries the next, smaller peak.
-``LayerStats`` records which peaks were used. Any program whose device mask is
-not ``0x4`` raises (``require_ane``).
+``LayerStats`` records which peaks were used and the last finite peak so the
+next row can skip rungs that already overflowed. Any program whose device mask
+is not ``0x4`` raises (``require_ane``).
 """
 
 from __future__ import annotations
@@ -27,9 +28,12 @@ from .forge import ANE_MASK
 from .qwen_block import FACTORS, decoder_graph
 
 BACKWARD_PEAKS = (256.0, 64.0, 16.0, 4.0, 1.0, 0.25, 0.0625, 0.015625)
+STICKY_PROBE_EVERY = 32
 
 
-def candidate_scales(upstream: np.ndarray) -> list[tuple[float, float]]:
+def candidate_scales(
+    upstream: np.ndarray, *, start_peak: float | None = None
+) -> list[tuple[float, float]]:
     """
     Scales that bring the cotangent peak down this ladder.
 
@@ -42,6 +46,11 @@ def candidate_scales(upstream: np.ndarray) -> list[tuple[float, float]]:
     blocks per 512-token row, and those blocks fell back one or two rungs. An
     older recipe (LoRA scale 20) overflowed at peak 16 and once at peak 1, so
     the ladder continues down to 1/64.
+
+    The five-client split already started each call at 256 and still paid
+    ~6300 retries because overflowing blocks retried 256 every row. After the
+    first finite peak for a block, later calls start at that peak and re-probe
+    256 every ``STICKY_PROBE_EVERY`` rows.
     """
     if upstream.size == 0:
         return [(1.0, 1.0)]
@@ -50,7 +59,12 @@ def candidate_scales(upstream: np.ndarray) -> list[tuple[float, float]]:
         raise RuntimeError("neural engine cotangent is not finite")
     if peak == 0.0:
         return [(1.0, 1.0)]
-    return [(target, target / peak) for target in BACKWARD_PEAKS]
+    targets = BACKWARD_PEAKS
+    if start_peak is not None:
+        capped = tuple(target for target in BACKWARD_PEAKS if target <= start_peak)
+        if capped:
+            targets = capped
+    return [(target, target / peak) for target in targets]
 
 
 def loss_scale(upstream: np.ndarray) -> float:
@@ -74,10 +88,19 @@ class LayerStats:
     backward_rows: int = 0
     backward_peaks: dict = field(default_factory=dict)
     backward_retries: int = 0
+    sticky_peak: float | None = None
     output_peak: float | None = None
     cotangent_peak: float | None = None
     hidden_grad_norm: float | None = None
     lora_grad_norms: dict | None = None
+
+    def next_start_peak(self) -> float:
+        """First ladder peak to try; 256 until a block overflows, then sticky."""
+        if self.sticky_peak is None:
+            return BACKWARD_PEAKS[0]
+        if self.backward_rows > 0 and self.backward_rows % STICKY_PROBE_EVERY == 0:
+            return BACKWARD_PEAKS[0]
+        return float(self.sticky_peak)
 
     def note_forward(self, output: np.ndarray) -> None:
         self.forward_rows += 1
@@ -90,6 +113,7 @@ class LayerStats:
         self.backward_rows += 1
         self.backward_peaks[key] = self.backward_peaks.get(key, 0) + 1
         self.backward_retries += int(retries)
+        self.sticky_peak = float(target)
         self.cotangent_peak = _running_max(self.cotangent_peak, _peak(upstream))
 
     def note_gradients(self, hidden: np.ndarray, factors: list[np.ndarray]) -> None:
@@ -147,7 +171,8 @@ class BlockProgram:
     def run_backward(self, row, mask, factors, upstream, stats: LayerStats | None = None) -> list[np.ndarray]:
         """``[d_input, *d_factors]`` for one row, at the first ladder peak that stays finite."""
         tried = []
-        for target, scale in candidate_scales(upstream):
+        start = None if stats is None else stats.next_start_peak()
+        for target, scale in candidate_scales(upstream, start_peak=start):
             scaled = np.asarray(upstream * np.float32(scale), dtype=np.float32)
             if not np.isfinite(scaled).all():
                 tried.append(target)
