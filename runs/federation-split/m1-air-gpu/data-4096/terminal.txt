@@ -1,0 +1,46 @@
+$ uv run macreduce federation worker --mode split --data-size 4096   --client gpu-worker --output [REDACTED_PATH]
+=== data 4096: loading gpu-worker (model + LoRA); first load can take a minute...
+Fetching 9 files: 100%|███████████████████████████████████████████████████████████████████████████████████████| 9/9 [00:00<00:00, 735.24it/s]
+Download complete:                                                                                                       |  0.00B
+Reconstruction complete: |                                                                                      |  0.00B /  0.00B
+gpu-worker: 100%|██████████████████████████████████████████████████████████████████| 2/2 [00:08<00:00,  4.11s/step, loss=4.1938, tokens=1024]
+ready placement={'device': 'gpu', 'compute_dtype': 'float16'}
+gpu-worker: model loaded; waiting for coordinator at [REDACTED_ENDPOINT] (start the coordinator after all workers print ready)
+gpu-worker: connecting to [REDACTED_ENDPOINT]
+tailscale local-worker peer-1:idle peer-2:idle peer-3:offline
+I1201 23:13:41.265487 13888947 [REDACTED_FILENAME]:1403] [REDACTED_ENDPOINT] Got goaway [2] err=UNAVAILABLE:GOAWAY received; Error code: 2; Debug Text: Cancelling all calls {http2_error:2}
+gpu-worker: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (15m00s reconnect budget)
+gpu-worker: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m58s reconnect budget)
+gpu-worker: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m55s reconnect budget)
+gpu-worker: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m53s reconnect budget)
+gpu-worker: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m51s reconnect budget)
+gpu-worker: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m49s reconnect budget)
+gpu-worker: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m46s reconnect budget)
+gpu-worker: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m44s reconnect budget)
+gpu-worker: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m42s reconnect budget)
+gpu-worker: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m40s reconnect budget)
+gpu-worker: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m37s reconnect budget)
+gpu-worker: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m35s reconnect budget)
+gpu-worker: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m33s reconnect budget)
+gpu-worker: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m29s reconnect budget)
+gpu-worker: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m27s reconnect budget)
+gpu-worker: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m25s reconnect budget)
+gpu-worker: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m23s reconnect budget)
+gpu-worker: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m20s reconnect budget)
+gpu-worker: coordinator dropped (UNAVAILABLE); retrying, checkpoint kept (14m18s reconnect budget)
+
+$ uv run macreduce federation worker --mode split --data-size 4096 \
+>   --client ane-worker --output [REDACTED_PATH]
+=== data 4096: loading ane-worker (model + LoRA); first load can take a minute...
+Fetching 9 files: 100%|████████████████████████████████████████████████████████████████████████████████████████| 9/9 [00:00<00:00, 20.39it/s]
+Download complete:                                                                                                       |  0.00B
+Reconstruction complete: |                                                                                      |  0.00B /  0.00B
+compiling neural engine stack: 28 blocks 0-27, sequences 512
+[REDACTED_PATH] UserWarning: aneforge: last-axis-offset slice_by_size(begin=[0, 0, 0, 64]) on a pre-A16 ANE (family 2) saturates any sliced |value| > 4094 (=65504/16) to +/-inf via the Q.4 crop-DMA. Safe if the data stays under 4094; otherwise slice with a zero last-axis begin or on the host.
+  out = _retarget_for(out, target)  # gate ops/shapes for the target ANE family
+^C^C^CException ignored in: <module 'threading' from '[REDACTED_PATH]'>
+Traceback (most recent call last):
+  File "[REDACTED_PATH]", line 1553, in _shutdown
+    def _shutdown():
+
+KeyboardInterrupt:
