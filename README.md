@@ -233,7 +233,7 @@ uv run macreduce federation check --mode split --client m4-pro-gpu --execute
 uv run macreduce federation check --mode split --client m4-pro-ane --execute
 ```
 
-The `ane` client's preflight passed on the M4 MacBook Pro 16 GB. Running a `split` pair there at the same time raised system-wide used memory from 7.34 to 14.45 of 16 GiB (about +7.1 GiB). See the [Phase 4 record](evidence/ane-only-training-phase4-2026-11-30/README.md). Default `--mode split` is **five** workers (M1 GPU only). Sync this config on all Macs; do not resume a six-client directory.
+The `ane` client's preflight passed on the M4 MacBook Pro 16 GB. Running a `split` pair there at the same time raised system-wide used memory from 7.34 to 14.45 of 16 GiB (about +7.1 GiB). See the [Phase 4 record](evidence/ane-only-training-phase4-2026-11-30/README.md). Default `--mode split` is **five** workers (M1 GPU only). Five-client 25×32 is measured (GPU-eval test **26.04**; [report](wiki/experiments/2026-12-01-five-client-split-4096.md)). Do not resume a six-client directory.
 
 ```sh
 uv run macreduce federation worker --mode split --data-size 4096 \

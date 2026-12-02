@@ -1,0 +1,20 @@
+{
+  "run_id": "44ad985f-d773-4843-9673-6a8e82fa3a15",
+  "plan_hash": "0a4208bfe928da7d9b490076e282d387a165ecdd592e8d90c572b0d4b4553d2e",
+  "data_hash": "fc4f0c8e3ad44e79114ebe4d962d92f7f66e622366cdae59ee7e3a8b996df5c8",
+  "version": 25,
+  "file": "adapter-000025.npz",
+  "file_sha256": "b2627009b17418e79f3e74537bc2ab77477a73a5fac07ca0fc3518a105388a5a",
+  "mode": "split",
+  "implementation_sha256": "5450afc46832009ebd3fde17562261d2296789fa350fcd2958856797d1b80aef",
+  "rounds": 25,
+  "local_steps": 32,
+  "wire": "int8",
+  "clients": [
+    "m4-pro-gpu",
+    "m4-pro-ane",
+    "m4-air-gpu",
+    "m4-air-ane",
+    "m1-air-gpu"
+  ]
+}

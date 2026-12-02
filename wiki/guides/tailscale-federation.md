@@ -2,7 +2,7 @@
 title: "Run three-Mac federation over Tailscale with Flower"
 type: implementation
 status: active
-updated: 2026-12-01
+updated: 2026-12-02
 sources: ["S166", "S175", "S181", "S182", "S183"]
 ---
 
@@ -17,7 +17,7 @@ The M4 Air 24 GB runs a CPU NumPy coordinator **and a separate local training pr
 - `--mode gpu`: three logical clients, one GPU per Mac. Each client must pass a real forward/backward preflight.
 - `--mode gpu_ane`: three combined clients: blocks 0–26 on the GPU, block 27 on the Neural Engine. All share the same adapter schema; a compile or execution failure aborts that client, without falling back to GPU.
 - `--mode ane`: three clients with every decoder block on the Neural Engine, one forward and one backward program per block. Embedding, head, loss and AdamW stay on the GPU. Engine clients compute in float16.
-- `--mode split`: one `gpu` and/or `ane` process per Mac (`machines.<id>.split.devices`). Default is **five** identities: GPU+ANE on each M4, GPU-only on the M1. Set `devices: [gpu, ane]` on the M1 for six. On the M4 MacBook Pro 16 GB, a concurrent split preflight raised system-wide used memory by about 7.1 GiB ([record](../../evidence/ane-only-training-phase4-2026-11-30/README.md)). A six-worker attempt stalled waiting on M1 ANE. Federated split (five- or six-client) is unrun to completion.
+- `--mode split`: one `gpu` and/or `ane` process per Mac (`machines.<id>.split.devices`). Default is **five** identities: GPU+ANE on each M4, GPU-only on the M1. On 2026-12-01 a six-worker run stalled at 5/6 because **M1 ANE never initialized** under system pressure on 8 GB ([report](../experiments/2026-12-01-six-client-split-stall.md)); that is why the M1 ANE replica was dropped. Restore six with `devices: [gpu, ane]` on the M1. On the M4 MacBook Pro 16 GB, a concurrent split preflight raised system-wide used memory by about 7.1 GiB ([record](../../evidence/ane-only-training-phase4-2026-11-30/README.md)). Five-client FedAvg is **measured** (test **26.04**; [report](../experiments/2026-12-01-five-client-split-4096.md)).
 
 List identities and settings without loading models:
 
@@ -202,7 +202,7 @@ uv run macreduce federation coordinator --mode split --host tailscale --data-siz
   --output runs/federation-split-5/coordinator
 ```
 
-Wait for **Flower coordinator listening**. Eval on GPU. MLflow: **Model training**. Resume the five `--output` paths with `--mode split`. Six-client split is `split.devices: [gpu, ane]` on the M1 and a different output root.
+Wait for **Flower coordinator listening**. Eval on GPU. MLflow: **Model training**. Resume the five `--output` paths with `--mode split`. Six-client split is `split.devices: [gpu, ane]` on the M1 and a different output root. **Measured 2026-12-01:** 25/25, 5/0, GPU-eval test **26.04**, val **26.74** ([report](../experiments/2026-12-01-five-client-split-4096.md)).
 
 ## Packed single-Mac control (no FedAvg)
 

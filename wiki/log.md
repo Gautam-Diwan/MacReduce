@@ -2,7 +2,7 @@
 title: "MacReduce wiki change log"
 type: log
 status: active
-updated: 2026-12-01
+updated: 2026-12-02
 sources: ["S01"]
 ---
 
@@ -630,3 +630,17 @@ Inspected scope: `federation/plan.py` `split_devices`, `configs/federation.yaml`
 
 - **Implemented:** `split.devices` lists which of `gpu`/`ane` a Mac starts. Default `[gpu]` on the M1 after a six-worker attempt stalled on M1 ANE. Equal 1/5 weights; new plan hash. Restore six with `devices: [gpu, ane]`.
 - **Not measured:** five-client FedAvg. Do not resume a six-client output directory.
+
+## 2026-12-02 — Six-client split stall recorded; five-client pivot
+
+Inspected scope: `runs/federation-split/` coordinator `state.json` / `evaluations.jsonl`, Pro and M1 `terminal.txt`, Air/Pro `tailscale.jsonl`. No `rounds.jsonl`, no M1 ANE worker dir.
+
+- **Measured:** six-identity split, run `0db0ca5e…`, coordinator version 0, v0 val-40 ppl **61.74**. Flower waited 5/6. M4 Pro ANE compiled and reached `ready`; M1 ANE never did (compile of 28 blocks, then interrupt). [report](experiments/2026-12-01-six-client-split-stall.md).
+- **Team-reported:** M1 ANE **never initialized** because of **system pressure** on 8 GB with the GPU replica already loaded. That stall is why default split is five clients (`split.devices: [gpu]` on the M1). No mactop series for the failed ANE process.
+
+## 2026-12-02 — Five-client split 25×32 measured (test 26.04)
+
+Inspected scope: `runs/federation-split-5/` coordinator `evaluations.jsonl` / `rounds.jsonl` / five `worker.json` and `system-summary.json`.
+
+- **Measured:** Flower split, five clients, 25/25, 5/0. GPU-eval test **26.04**, full val **26.74** vs GPU FedAvg **25.10 / 25.83** and gpu_ane **28.17 / 28.91**. M4 ANE retries 6323 / 6473; peak MLX 0.82 GB. M1 GPU mean 80.5 s, no mactop. [report](experiments/2026-12-01-five-client-split-4096.md), [evidence](../evidence/federation-split-5-2026-12-01/README.md).
+- **Inferred:** 40% ANE in FedAvg plus five-way shards explain +0.94 ppl vs three GPU clients. Do not restore M1 ANE.
