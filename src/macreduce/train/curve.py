@@ -140,7 +140,11 @@ def run_curve(
 
 
 def render_saved(directory: Path) -> list[Path]:
-    """Redraw figures from a saved curve directory or a feasibility result."""
+    """Redraw figures from a saved curve directory, federation worker, or feasibility result."""
+    from macreduce.observe.plots import write_federation_figures
+
+    if (directory / "system.jsonl").is_file() or (directory / "steps.jsonl").is_file():
+        return write_federation_figures(directory)
     report_path = directory / "result.json"
     if not report_path.is_file():
         msg = f"no result.json in {directory}"

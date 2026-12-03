@@ -1,4 +1,4 @@
-from macreduce.observe.plots import write_run_figures
+from macreduce.observe.plots import write_federation_figures, write_run_figures
 
 
 def test_run_figures_cover_loss_energy_memory_and_latency(tmp_path):
@@ -38,4 +38,25 @@ def test_run_figures_cover_loss_energy_memory_and_latency(tmp_path):
         "memory.png",
         "latency.png",
     }
+    assert all(path.read_bytes().startswith(b"\x89PNG") for path in written)
+
+
+def test_federation_figures_use_system_jsonl_keys(tmp_path):
+    samples = tmp_path / "system.jsonl"
+    steps = tmp_path / "steps.jsonl"
+    samples.write_text(
+        '{"t": 1000.0, "sys/power_gpu_w": 8.0, "sys/power_ane_w": 1.2, '
+        '"sys/gpu_active_pct": 40.0, "sys/memory_used_gb": 9.0}\n'
+        '{"t": 1002.0, "sys/power_gpu_w": 9.0, "sys/power_ane_w": 1.5, '
+        '"sys/gpu_active_pct": 70.0, "sys/memory_used_gb": 9.2}\n'
+        '{"t": 1004.0, "sys/power_gpu_w": 7.0, "sys/power_ane_w": 1.1, '
+        '"sys/gpu_active_pct": 55.0, "sys/memory_used_gb": 9.1}\n'
+    )
+    steps.write_text(
+        '{"update": 1, "loss": 4.1, "tokens": 512, "seconds": 1.0}\n'
+        '{"update": 2, "loss": 3.9, "tokens": 512, "seconds": 0.9}\n'
+    )
+    written = write_federation_figures(tmp_path)
+    names = {path.name for path in written}
+    assert names >= {"energy.png", "memory.png", "latency.png", "loss.png", "utilization.png"}
     assert all(path.read_bytes().startswith(b"\x89PNG") for path in written)

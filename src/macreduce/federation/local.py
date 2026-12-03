@@ -159,6 +159,9 @@ def run_centralized(output: Path, plan: dict, spec: dict, records: list[dict], d
             publish_evaluations(tracker, root)
         summary = sampler.stop()
         (root / "system-summary.json").write_text(json.dumps(summary) + "\n")
+        from macreduce.observe.plots import write_federation_figures
+
+        write_federation_figures(root)
         if tracker is not None:
             for name in ("rounds.jsonl", "evaluations.jsonl", "state.json",
                          "system-summary.json", "system.jsonl"):

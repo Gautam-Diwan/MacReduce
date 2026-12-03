@@ -8,6 +8,7 @@ peak memory, and token rate come from the mlx-lm reports.
 
 from __future__ import annotations
 
+import json
 import threading
 from pathlib import Path
 
@@ -32,6 +33,20 @@ def write_run_figures(directory: Path, history: dict | None, samples: list[dict]
         for name, draw in jobs:
             if _save(directory / name, draw):
                 written.append(directory / name)
+    return written
+
+
+def write_federation_figures(directory: Path) -> list[Path]:
+    """Redraw energy, memory, latency, and ANE power from a worker or packed-local dir."""
+    samples = [_federation_sample(row) for row in _jsonl(directory / "system.jsonl")]
+    history = _federation_history(_jsonl(directory / "steps.jsonl"))
+    written = write_run_figures(directory / "figures", history, samples)
+    extra = directory / "figures"
+    extra.mkdir(parents=True, exist_ok=True)
+    with _LOCK:
+        _use_backend()
+        if _save(extra / "utilization.png", lambda ax: _utilization(ax, samples)):
+            written.append(extra / "utilization.png")
     return written
 
 
@@ -188,6 +203,62 @@ def _memory(ax, history: dict, samples: list[dict]) -> bool:
             ax.set_xlabel("Time (s)")
     ax.set_title("Memory during the run")
     return True
+
+
+def _utilization(ax, samples: list[dict]) -> bool:
+    import seaborn as sns
+
+    timed = _relative_time(samples)
+    gpu_x, gpu_y = _pairs(timed, "seconds", "gpu_active")
+    ane_x, ane_y = _pairs(timed, "seconds", "ane")
+    if len(gpu_x) < 2 and len(ane_x) < 2:
+        return False
+    if len(gpu_x) >= 2:
+        sns.lineplot(x=gpu_x, y=gpu_y, ax=ax, label="GPU active %")
+        ax.set_ylabel("GPU active (%)")
+    if len(ane_x) >= 2:
+        host = ax.twinx() if gpu_x else ax
+        sns.lineplot(x=ane_x, y=ane_y, ax=host, label="ANE power (W)", color="#D55E00")
+        host.set_ylabel("ANE power (W)")
+    ax.set_title("GPU activity and Neural Engine power")
+    ax.set_xlabel("Time (s)")
+    return True
+
+
+def _jsonl(path: Path) -> list[dict]:
+    if not path.is_file():
+        return []
+    rows = []
+    for raw in path.read_text().splitlines():
+        text = raw.strip()
+        if text:
+            rows.append(json.loads(text))
+    return rows
+
+
+def _federation_sample(row: dict) -> dict:
+    used = row.get("sys/memory_used_gb")
+    return {
+        "t": row.get("t"),
+        "gpu": row.get("sys/power_gpu_w"),
+        "ane": row.get("sys/power_ane_w"),
+        "gpu_active": row.get("sys/gpu_active_pct"),
+        "memory_used_bytes": None if used is None else float(used) * 1e9,
+    }
+
+
+def _federation_history(steps: list[dict]) -> dict:
+    train = []
+    for row in steps:
+        seconds = row.get("seconds")
+        tokens = row.get("tokens")
+        train.append({
+            "iteration": row.get("update"),
+            "train_loss": row.get("loss"),
+            "iterations_per_second": None if not seconds else 1.0 / float(seconds),
+            "tokens_per_second": None if not seconds or not tokens else float(tokens) / float(seconds),
+        })
+    return {"train": train, "validation": []}
 
 
 def _latency(ax, history: dict) -> bool:

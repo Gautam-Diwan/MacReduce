@@ -651,3 +651,11 @@ Inspected scope: `src/macreduce/ane/backprop.py`, five-client logs (printed peak
 
 - **Code:** `BACKWARD_PEAKS` already started at 256 on the five-client run. Each `LayerStats` now keeps `sticky_peak` and `candidate_scales(..., start_peak=)` skips higher rungs; re-probe 256 every 32 rows.
 - **Hypothesis:** overflowing blocks stop paying a 256 retry every packed row; five-client ~6300 retries should drop. Unmeasured. LoRA-A quality at sticky 64 vs always-256 is unmeasured.
+
+## 2026-12-02 — Three-client ANE runbook and federation figures
+
+Inspected scope: `federation/cli.py`, `observe/plots.py`, `configs/federation.yaml` `--mode ane`.
+
+- **Implemented:** `macreduce federation figures` and worker-exit PNGs from `system.jsonl` / `steps.jsonl` (energy, memory, latency, GPU-active + ANE power). Runbook commands for three ANE clients under `runs/federation-ane/`.
+- **Not measured:** three-Mac Flower `--mode ane`. M1 ANE-only (no GPU replica) is untested; split M1 ANE failed only as a second process.
+- **Measured 2026-12-02 on this M4 Air:** `federation check --mode ane --client m4-air-ane --execute` passed (28 blocks, `ane_compress=int8`, mask `0x4`, 2 forward/2 backward, 4 sticky-peak retries). Pro and M1 Tailscale peers were offline.

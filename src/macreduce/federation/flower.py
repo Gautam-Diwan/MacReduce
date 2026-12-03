@@ -250,6 +250,9 @@ class PersistentClient(Client):
         summary = self.sampler.stop() if self.sampler is not None else None
         if summary is not None:
             atomic_write(self.root / "system-summary.json", json.dumps(summary).encode())
+        from macreduce.observe.plots import write_federation_figures
+
+        write_federation_figures(self.root)
         if self.tracker is not None:
             for name in ("worker.json", "system-summary.json", "system.jsonl",
                          "steps.jsonl", "tailscale.jsonl"):

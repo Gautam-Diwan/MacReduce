@@ -155,7 +155,44 @@ uv run macreduce federation coordinator --mode gpu_ane --host tailscale --data-s
   --output runs/federation-gpu-ane/coordinator
 ```
 
-Install `mactop` on **every** Mac (`brew install mactop`). Sampling starts even if `MACREDUCE_TRACKING_URI` is unset; without mactop the power series are absent, not zero. Keep MLflow on the Air for the live view.
+Install `mactop` on **every** Mac (`brew install mactop`). Sampling starts even if `MACREDUCE_TRACKING_URI` is unset; without mactop the power series are absent, not zero. Keep MLflow on the Air for the live view. Each worker writes `system.jsonl` and PNG figures (`energy.png`, `memory.png`, `latency.png`, `utilization.png`) under `<output>/data-4096/figures/` when it exits. Redraw with `uv run macreduce federation figures <that directory>`.
+
+## Start an ANE-only run (three workers: all 28 decoder blocks on the engine)
+
+Three-Mac `--mode ane` has **not** been measured as a Flower cohort (packed local ANE on the Air is test **26.89**). One process per Mac: `m4-air-ane`, `m4-pro-ane`, `m1-air-ane`. No GPU replica beside the engine client, so the M1 is ANE-only rather than the failed split pair. Embedding, head, loss, and AdamW still use GPU/MLX. Coordinator eval stays GPU. **One mactop per Mac.** New tree `runs/federation-ane/`.
+
+```sh
+uv run macreduce federation plan --mode ane --data-size 4096
+# Expect three ids: m4-pro-ane, m4-air-ane, m1-air-ane
+
+# Preflight on each Mac (compile 28 blocks; several minutes)
+uv run macreduce federation check --mode ane --client m4-air-ane --execute
+uv run macreduce federation check --mode ane --client m4-pro-ane --execute
+uv run macreduce federation check --mode ane --client m1-air-ane --execute
+```
+
+Workers first. Wait until **all three** print `ready placement=` and `waiting for coordinator`. Close any interactive `mactop` window.
+
+```sh
+# M4 Air
+uv run macreduce federation worker --mode ane --data-size 4096 \
+  --client m4-air-ane --output runs/federation-ane/m4-air-ane
+
+# M4 Pro
+uv run macreduce federation worker --mode ane --data-size 4096 \
+  --client m4-pro-ane --output runs/federation-ane/m4-pro-ane
+
+# M1 Air — ANE only, no GPU worker
+uv run macreduce federation worker --mode ane --data-size 4096 \
+  --client m1-air-ane --output runs/federation-ane/m1-air-ane
+```
+
+```sh
+uv run macreduce federation coordinator --mode ane --host tailscale --data-size 4096 \
+  --output runs/federation-ane/coordinator
+```
+
+Wait for **Flower coordinator listening**. If M1 ANE compile fails, stop; do not fall back to GPU. Quality vs GPU FedAvg 25.10 is **unmeasured**.
 
 ## Start a split run (five workers: GPU+ANE on the M4s, GPU only on the M1)
 

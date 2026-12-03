@@ -76,6 +76,8 @@ def add_parser(sub):
                 "--reconnect-seconds", type=int, default=LATER_PHASE_RECONNECT_S,
                 help="wait for the coordinator after this worker is ready (default 900; start workers first)",
             )
+    figures = actions.add_parser("figures", help="redraw energy/memory/latency/ANE figures from a worker dir")
+    figures.add_argument("directory", help="worker or packed-local directory that has system.jsonl")
     server = actions.add_parser("tracking-server", help="MLflow server for all three Macs")
     server.add_argument("--host", default="tailscale", help="tailscale, Tailscale IPv4, or loopback")
     server.add_argument("--port", type=int, default=5050, help="5000 is taken by the macOS AirPlay Receiver")
@@ -241,6 +243,12 @@ def execute(args, get_token):
     action = args.federation_action
     if action == "tracking-server":
         return _tracking_server(args)
+    if action == "figures":
+        from macreduce.observe.plots import write_federation_figures
+
+        written = write_federation_figures(Path(args.directory))
+        print("\n".join(str(path) for path in written) or "no figures (need system.jsonl or steps.jsonl)")
+        return None
     sizes = data_sizes(Path(args.config), args.data_size)
     plans = [load_plan(Path(args.config), args.mode, size) for size in sizes]
     results = []
