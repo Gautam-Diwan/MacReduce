@@ -2,7 +2,7 @@
 title: "Run three-Mac federation over Tailscale with Flower"
 type: implementation
 status: active
-updated: 2026-12-02
+updated: 2026-12-03
 sources: ["S166", "S175", "S181", "S182", "S183"]
 ---
 
@@ -159,7 +159,7 @@ Install `mactop` on **every** Mac (`brew install mactop`). Sampling starts even 
 
 ## Start an ANE-only run (three workers: all 28 decoder blocks on the engine)
 
-Three-Mac `--mode ane` has **not** been measured as a Flower cohort (packed local ANE on the Air is test **26.89**). One process per Mac: `m4-air-ane`, `m4-pro-ane`, `m1-air-ane`. No GPU replica beside the engine client, so the M1 is ANE-only rather than the failed split pair. Embedding, head, loss, and AdamW still use GPU/MLX. Coordinator eval stays GPU. **One mactop per Mac.** New tree `runs/federation-ane/`.
+Three-Mac `--mode ane` is **measured** (GPU-eval test **27.40**; packed local ANE **26.89**). One process per Mac: `m4-air-ane`, `m4-pro-ane`, `m1-air-ane`. M1 ANE-only **initialized**, but its train loss stayed ~10; do not treat it as an equal quality client. Embedding, head, loss, and AdamW still use GPU/MLX. Coordinator eval stays GPU. **One mactop per Mac.** Tree `runs/federation-ane/`. [Report](../experiments/2026-12-03-three-mac-ane-4096.md).
 
 ```sh
 uv run macreduce federation plan --mode ane --data-size 4096
@@ -192,7 +192,7 @@ uv run macreduce federation coordinator --mode ane --host tailscale --data-size 
   --output runs/federation-ane/coordinator
 ```
 
-Wait for **Flower coordinator listening**. If M1 ANE compile fails, stop; do not fall back to GPU. Quality vs GPU FedAvg 25.10 is **unmeasured**.
+Wait for **Flower coordinator listening**. If M1 ANE compile fails, stop; do not fall back to GPU. **Measured 2026-12-03:** 25/25, 3/0, GPU-eval test **27.40**, val **28.37**. M4 retries ~390; M1 train loss ~10. Do not average a new M1 ANE adapter into FedAvg until a packed local M1 ANE run learns.
 
 ## Start a split run (five workers: GPU+ANE on the M4s, GPU only on the M1)
 

@@ -2,13 +2,13 @@
 title: "Unknowns contradictions and next literature searches"
 type: research-ledger
 status: active
-updated: 2026-12-02
+updated: 2026-12-03
 sources: ["S02", "S03", "S06", "S07", "S08", "S09", "S10", "S12", "S25", "S27", "S28", "S29", "S30", "S31", "S33", "S36"]
 ---
 
 # Unknowns contradictions and next literature searches
 
-**Research update 2026-11-25:** the three reported Macs completed a GPU Flower/Tailscale pilot ([report](../experiments/2026-11-24-three-mac-gpu-federation.md)). Open measurements remain M1 energy/thermals on the GPU three-epoch curve (peak 2.26 GB copied; sampler now runs without MLflow), sustained thermal speed, Tailscale direct-vs-relay goodput, Three-Mac `gpu_ane` is measured (test 28.17 vs GPU FedAvg 25.10; [report](../experiments/2026-11-30-three-mac-gpu-ane-4096.md)). Six-client `split` stalled (M1 ANE never initialized; [report](../experiments/2026-12-01-six-client-split-stall.md)). Five-client split is measured (test 26.04 vs GPU 25.10; [report](../experiments/2026-12-01-five-client-split-4096.md)). Packed local ANE 800 steps on the Air, scored on GPU, is measured (test 26.89 vs GPU packed 24.37; [report](../experiments/2026-11-30-packed-local-ane-4096.md)). Independent concurrent GPU workers now exist for the six-step pilot; recipe calibration and a shared-state gradient control do not.
+**Research update 2026-11-25:** the three reported Macs completed a GPU Flower/Tailscale pilot ([report](../experiments/2026-11-24-three-mac-gpu-federation.md)). Open measurements remain M1 energy/thermals on the GPU three-epoch curve (peak 2.26 GB copied; sampler now runs without MLflow), sustained thermal speed, Tailscale direct-vs-relay goodput, Three-Mac `gpu_ane` is measured (test 28.17 vs GPU FedAvg 25.10; [report](../experiments/2026-11-30-three-mac-gpu-ane-4096.md)). Six-client `split` stalled (M1 ANE never initialized; [report](../experiments/2026-12-01-six-client-split-stall.md)). Five-client split is measured (test 26.04 vs GPU 25.10; [report](../experiments/2026-12-01-five-client-split-4096.md)). Three-Mac `--mode ane` is measured (test 27.40; M1 train loss ~10; [report](../experiments/2026-12-03-three-mac-ane-4096.md)). Packed local ANE 800 steps on the Air, scored on GPU, is measured (test 26.89 vs GPU packed 24.37; [report](../experiments/2026-11-30-packed-local-ane-4096.md)). Independent concurrent GPU workers now exist for the six-step pilot; recipe calibration and a shared-state gradient control do not.
 
 **Research update 2026-11-27:** the [training optimization strategy](training-optimization-strategy.md) adds open measurements: the per-client split of the 55–87 s round barrier, Pro and M1 step rates and memory without checkpointing, codec error on longer-interval deltas, and the perplexity effect of packing, larger K, compressed transport, outer momentum, and FFA-LoRA. Only offline Air step costs and codec errors on the 2026-11-24 deltas are measured.
 

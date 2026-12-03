@@ -659,3 +659,10 @@ Inspected scope: `federation/cli.py`, `observe/plots.py`, `configs/federation.ya
 - **Implemented:** `macreduce federation figures` and worker-exit PNGs from `system.jsonl` / `steps.jsonl` (energy, memory, latency, GPU-active + ANE power). Runbook commands for three ANE clients under `runs/federation-ane/`.
 - **Not measured:** three-Mac Flower `--mode ane`. M1 ANE-only (no GPU replica) is untested; split M1 ANE failed only as a second process.
 - **Measured 2026-12-02 on this M4 Air:** `federation check --mode ane --client m4-air-ane --execute` passed (28 blocks, `ane_compress=int8`, mask `0x4`, 2 forward/2 backward, 4 sticky-peak retries). Pro and M1 Tailscale peers were offline.
+
+## 2026-12-03 — Three-Mac ANE-only 25×32 measured (test 27.40)
+
+Inspected scope: `runs/federation-ane/` coordinator `evaluations.jsonl` / `rounds.jsonl` and three `worker.json` / `system-summary.json`.
+
+- **Measured:** Flower `--mode ane`, 25/25, 3/0. GPU-eval test **27.40**, full val **28.37** vs GPU FedAvg **25.10 / 25.83**, split-5 **26.04**, packed local ANE **26.89**, gpu_ane **28.17**. M4 train loss ~2.96; M1 **10.31**. Sticky retries 387 / 389 / 486. Peak MLX 0.82 GB. M1 ANE-only initialized. [report](experiments/2026-12-03-three-mac-ane-4096.md), [evidence](../evidence/federation-ane-2026-12-03/README.md).
+- **Inferred:** M1 1/3 of FedAvg is a non-learning adapter. Do not average M1 ANE with M4 ANE until a local M1 ANE packed run learns. M1 `sys_power_ane_w` 0.0 is missing mactop, not zero engine work.

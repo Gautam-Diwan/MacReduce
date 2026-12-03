@@ -233,7 +233,7 @@ uv run macreduce federation check --mode split --client m4-pro-gpu --execute
 uv run macreduce federation check --mode split --client m4-pro-ane --execute
 ```
 
-The `ane` client's preflight passed on the M4 MacBook Pro 16 GB and on this M4 Air (`m4-air-ane`, 28 blocks, int8). Three-Mac Flower `--mode ane` is unrun (Pro/M1 must be online). Default `--mode split` is **five** workers (M1 GPU only). Five-client 25×32 is measured (GPU-eval test **26.04**; [report](wiki/experiments/2026-12-01-five-client-split-4096.md)). Do not resume a six-client directory.
+The `ane` client's preflight passed on the M4 Pro and M4 Air. Three-Mac Flower `--mode ane` is **measured** (GPU-eval test **27.40**; M1 train loss ~10; [report](wiki/experiments/2026-12-03-three-mac-ane-4096.md)). Default `--mode split` is **five** workers (M1 GPU only). Five-client 25×32 is measured (GPU-eval test **26.04**; [report](wiki/experiments/2026-12-01-five-client-split-4096.md)). Do not resume a six-client directory. Do not average M1 ANE with M4 ANE until a local M1 ANE packed run learns.
 
 ```sh
 # Three ANE-only workers (new tree). Install mactop on every Mac.
