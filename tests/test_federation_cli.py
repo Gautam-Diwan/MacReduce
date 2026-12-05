@@ -54,6 +54,15 @@ def test_evaluate_cli_replace_and_mode(monkeypatch):
     assert args.mode == "ane" and args.replace is True
 
 
+def test_heterogeneous_flag_defaults_off(monkeypatch):
+    args = _parse(monkeypatch, "coordinator", "--data-size", "12288",
+                  "--output", "runs/federation-gpu-12288-k-shards")
+    assert args.heterogeneous is False
+    on = _parse(monkeypatch, "worker", "--heterogeneous", "--data-size", "12288",
+                "--client", "m4-air-gpu", "--output", "runs/x")
+    assert on.heterogeneous is True
+
+
 def test_local_control_accepts_token_match_and_one_shard(monkeypatch):
     tokens = _parse(monkeypatch, "local", "--output", "runs/tok", "--control", "equal-tokens")
     shard = _parse(monkeypatch, "local", "--output", "runs/shard", "--control", "one-shard",

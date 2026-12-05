@@ -136,6 +136,42 @@ uv run macreduce federation coordinator --mode gpu --host tailscale --data-size 
 
 Wait for **Flower coordinator listening**.
 
+## Start the 12,288-line heterogeneous GPU run (K + shards)
+
+**Implemented, not measured.** `--heterogeneous` is GPU-only FedNova: quiet K **96 / 80 / 32**, Air **K=32** on eval-overlap rounds, shards ∝ K, pᵢ = line share. Same int8 wire, mactop `system.jsonl` / `steps.jsonl`, figures, MLflow, subset eval every 10 rounds. New directories. All three processes must pass the flag (it is in the plan hash).
+
+```sh
+uv run macreduce federation plan --mode gpu --data-size 12288 --heterogeneous
+
+# Workers first (each Mac)
+uv run macreduce federation worker --mode gpu --data-size 12288 --heterogeneous \
+  --client m4-air-gpu --output runs/federation-gpu-12288-k-shards/m4-air-gpu
+# Pro: --client m4-pro-gpu --output runs/federation-gpu-12288-k-shards/m4-pro-gpu
+# M1:  --client m1-air-gpu --output runs/federation-gpu-12288-k-shards/m1-air-gpu
+
+uv run macreduce federation coordinator --mode gpu --host tailscale \
+  --data-size 12288 --heterogeneous \
+  --output runs/federation-gpu-12288-k-shards/coordinator
+```
+
+`rounds.jsonl` adds per-client `local_steps` / `weight` and `aggregate` (FedNova cosine and norm vs plain FedAvg). Workers log `round/local_steps`. Omit `--heterogeneous` for the uniform K=32 4096 control.
+
+## Start the 12,288-line heterogeneous five-client split run
+
+**Implemented, not measured.** `--mode split --heterogeneous` is **not** the three-GPU K map. Extra K only on **M4 GPUs** (Pro **96**, Air **80** quiet / **32** eval-overlap). ANE clients and M1 stay **K=32**. Shards and pᵢ ∝ quiet K (96:32:80:32:32). FedNova. Same JSONL / mactop / figures / MLflow / GPU eval. All five workers plus the coordinator must pass `--heterogeneous`. Tree `runs/federation-split-5-12288-k-shards/`. Do not restore M1 ANE.
+
+```sh
+uv run macreduce federation plan --mode split --data-size 12288 --heterogeneous
+
+uv run macreduce federation worker --mode split --data-size 12288 --heterogeneous \
+  --client m4-air-gpu --output runs/federation-split-5-12288-k-shards/m4-air-gpu
+# also: m4-air-ane, m4-pro-gpu, m4-pro-ane, m1-air-gpu (five workers)
+
+uv run macreduce federation coordinator --mode split --host tailscale \
+  --data-size 12288 --heterogeneous \
+  --output runs/federation-split-5-12288-k-shards/coordinator
+```
+
 ## Start a GPU+ANE run (one process per Mac)
 
 Same K=32 / 4,096-line recipe. Each Mac is one `gpu_ane` client: blocks 0–26 on the GPU (4-bit QLoRA), block 27 on the Neural Engine, fp16 engine programs, chip-native baked-weight compression ([decision 0006](../decisions/0006-three-mac-gpu-ane-and-split.md)). New output directory. Preflight every Mac first (`--mode gpu_ane --execute`). `uv sync` must include `--extra ane`.

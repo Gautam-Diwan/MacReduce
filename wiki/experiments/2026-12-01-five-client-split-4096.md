@@ -62,3 +62,5 @@ Tailscale at finish: Pro and M1 **direct** to the Air. M1 `system-summary`: mact
 **Inferred:** 40% of FedAvg is 28-block ANE with ~8 cotangent retries per backward; five-way shards give each client less unique data than the three-client GPU run. The 26.04 result sits between GPU 25.10 and ANE-local 26.89.
 
 **Not supported:** split as a quality upgrade over GPU FedAvg, or ANE as a barrier-time win (M1 GPU still sets ~80 s). Peak 256 was already the first ladder rung on this run (printed 64/16/4 are fallbacks). Sticky-peak 28-block ANE is **measured** ([three-Mac ane](2026-12-03-three-mac-ane-4096.md): M4 retries ~390, test 27.40). Do not restore M1 ANE as a second replica.
+
+**12288 / unequal K:** `--mode split --heterogeneous` is implemented (M4 GPU 96/80, ANE+M1 32, FedNova, shards ∝ K). Do not copy the three-GPU map onto five identities. Analysis: [five-client heterogeneous note](../research/heterogeneous-split-five.md).

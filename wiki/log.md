@@ -2,7 +2,7 @@
 title: "MacReduce wiki change log"
 type: log
 status: active
-updated: 2026-12-02
+updated: 2026-12-03
 sources: ["S01"]
 ---
 
@@ -666,3 +666,44 @@ Inspected scope: `runs/federation-ane/` coordinator `evaluations.jsonl` / `round
 
 - **Measured:** Flower `--mode ane`, 25/25, 3/0. GPU-eval test **27.40**, full val **28.37** vs GPU FedAvg **25.10 / 25.83**, split-5 **26.04**, packed local ANE **26.89**, gpu_ane **28.17**. M4 train loss ~2.96; M1 **10.31**. Sticky retries 387 / 389 / 486. Peak MLX 0.82 GB. M1 ANE-only initialized. [report](experiments/2026-12-03-three-mac-ane-4096.md), [evidence](../evidence/federation-ane-2026-12-03/README.md).
 - **Inferred:** M1 1/3 of FedAvg is a non-learning adapter. Do not average M1 ANE with M4 ANE until a local M1 ANE packed run learns. M1 `sys_power_ane_w` 0.0 is missing mactop, not zero engine work.
+
+## 2026-12-03 — Unequal K: keep M1 at 32, raise M4 K, FedNova
+
+Inspected scope: [heterogeneous local steps](research/heterogeneous-local-steps.md), GPU FedAvg Air eval-round hitch, packed equal-tokens overfit.
+
+- **Proposed (not enabled):** do not cut M1 below K=32 (more 5.83 MB rounds). Stage 1: K **96 / 80 / 32** (Pro / Air / M1), **K_Air = 32** on rounds that overlap subset eval (6, 11, 16, 21). Applied FedNova `Δᵢ/Kᵢ`. GPU only.
+- **Data:** extra M4 K on 4,096 lines repeats the union-2400 overfit (test 25.80 vs 800-step 24.37). For more data, 12288 + cap extra K or speed-proportional shards so extra steps are unique tokens, not extra epochs.
+
+## 2026-12-03 — Priority: both extra K and shards on 12288
+
+Inspected scope: [heterogeneous local steps](research/heterogeneous-local-steps.md), 12288 preset (80 rounds, eval every 10), packed rows 833–863 on equal 4096-line thirds.
+
+- **Proposed (not enabled):** first quality arm is **both**: `--data-size 12288`, K **96/80/32** (Air **32** on eval-overlap **11, 21, 31, …**), shards **46.2/38.5/15.4%** (∝ K), FedNova `Δᵢ/Kᵢ`, pᵢ = token share. GPU only.
+- **Inferred:** with shards ∝ K, all three Macs sit at **~6.5 shard-epochs** (not 3). Holding ~3 epochs at this K needs ~27k lines. Do not judge this arm only vs 4096 test 25.10; optional control is uniform-K 12288. Extra K on equal 4096 thirds is systems-only, not first.
+
+## 2026-12-03 — Heterogeneous 12288 K+shards implemented
+
+Inspected scope: `federation/plan.py`, `state.py`, `flower.py`, `backend.py`, `cli.py`, `configs/federation.yaml`, loopback tests.
+
+- **Implemented:** `--heterogeneous` (GPU only) loads FedNova, shards ∝ quiet K 96/80/32, Air K=32 on eval-overlap, round-fraction LR. `rounds.jsonl` records K, pᵢ, FedNova vs FedAvg norms. Same JSONL/mactop/MLflow/figures path.
+- **Tested:** CPU Flower FedNova commit and 12288 shard partition. **Not measured:** three-Mac 12288 wall clock or perplexity.
+
+## 2026-12-03 — Five-client split 12288 scheduling analysis
+
+Inspected scope: [2026-12-01 split-5](experiments/2026-12-01-five-client-split-4096.md), coordinator timings, packed union-2400 overfit, [five-client note](research/heterogeneous-split-five.md).
+
+- **Measured recap:** test **26.04**, M1 80.5 s barrier, five-way shards, subset best v15 24.66.
+- **Inferred:** 12288 equal-K five-way is **~5 shard-epochs**, not 3. Idle-fill on all five identities + shards∝K is **~11 epochs**. Do not copy 96/80/32 onto split. Prefer 3-GPU `--heterogeneous` for 12288 quality; split-5 only with machine-level extra K (GPU 96/80, ANE 32) or a capped K=48, FedNova, shards ∝ K. Not enabled.
+
+## 2026-12-03 — Split-5 12288 heterogeneous K+shards implemented
+
+Inspected scope: `federation/plan.py`, `configs/federation.yaml`, Flower loopback, [split-5 note](research/heterogeneous-split-five.md).
+
+- **Implemented:** `--mode split --heterogeneous` uses client K **96/32/80/32/32** (eval-overlap Air GPU **32**), shards ∝ K, FedNova, round-fraction LR. Same JSONL/mactop/MLflow/figures as other Flower runs. `ane` / `gpu_ane` still refused.
+- **Tested:** plan partition and five-client CPU Flower commit. **Not measured:** five-Mac 12288 wall clock or perplexity.
+
+## 2026-12-04 — Wiki aligned with heterogeneous 12288 GPU and split
+
+Inspected scope: index, state, README, Tailscale runbook, heterogeneous notes.
+
+- **Recorded:** `--heterogeneous` is implemented for `--mode gpu` and `--mode split` at 12288; both unmeasured on the physical Macs. Commands stay in the Tailscale runbook. The `Final Report/` PDF is not in this commit.

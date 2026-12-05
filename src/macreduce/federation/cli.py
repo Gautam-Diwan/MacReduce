@@ -30,6 +30,10 @@ def add_parser(sub):
                              help="gpu, gpu_ane, ane, or split (local uses one client from that cohort)")
         command.add_argument("--data", default="data/wikitext-2-raw-v1")
         command.add_argument("--data-size", help=DATA_SIZE_HELP)
+        command.add_argument(
+            "--heterogeneous", action="store_true",
+            help="FedNova + shards ∝ K: gpu 96/80/32 or split GPU-extra/ANE-32 (config heterogeneous:)",
+        )
         if action in {"plan", "check"}:
             command.add_argument("--output")
         if action == "check":
@@ -174,8 +178,11 @@ def _coordinator(args, plan, records, secret, pending):
     output = phase_directory(args.output, plan)
     resume = args.resume and (output / "state.json").exists()
     initial = None
-    print(f"=== data {plan['data_size']}: {plan['train_examples']} lines, {plan['rounds']} rounds x "
-          f"{plan['local_steps']} local steps -> {output}", flush=True)
+    ks = ", ".join(f"{row['id']}={row.get('local_steps', plan['local_steps'])}"
+                   for row in plan["clients"])
+    print(f"=== data {plan['data_size']}: {plan['train_examples']} lines, {plan['rounds']} rounds, "
+          f"aggregate={plan.get('aggregate', 'fedavg')} shard={plan.get('shard', 'equal')} "
+          f"K[{ks}] -> {output}", flush=True)
     if not resume:
         print("bootstrapping initial adapter on GPU (once; coordinator then stays on CPU)...",
               flush=True)
@@ -250,7 +257,9 @@ def execute(args, get_token):
         print("\n".join(str(path) for path in written) or "no figures (need system.jsonl or steps.jsonl)")
         return None
     sizes = data_sizes(Path(args.config), args.data_size)
-    plans = [load_plan(Path(args.config), args.mode, size) for size in sizes]
+    plans = [load_plan(Path(args.config), args.mode, size,
+                       heterogeneous=getattr(args, "heterogeneous", False))
+             for size in sizes]
     results = []
     if action == "local":
         from .local import local_client_id, run_centralized

@@ -83,6 +83,26 @@ data:
       eval_every_rounds: 10
 # Coordinator-side, separate process. A full validation pass is ~9 minutes on the M4 Air,
 # so periodic checks score a fixed seeded subset; the last version gets full validation + test.
+# Enable with --heterogeneous. GPU: per-Mac K. Split: extra K only on M4 GPUs
+# (ANE stays 32; one extra-K identity per SoC). FedNova, shards ∝ quiet K.
+heterogeneous:
+  aggregate: fednova
+  shard: local-steps
+  local_steps:
+    m4-pro: 96
+    m4-air: 80
+    m1-air: 32
+  eval_overlap_local_steps:
+    m4-air: 32
+  split:
+    local_steps:
+      m4-pro-gpu: 96
+      m4-pro-ane: 32
+      m4-air-gpu: 80
+      m4-air-ane: 32
+      m1-air-gpu: 32
+    eval_overlap_local_steps:
+      m4-air-gpu: 32
 evaluation:
   val_batches: 40
 recipe:

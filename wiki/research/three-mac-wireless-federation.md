@@ -2,7 +2,7 @@
 title: "Three-Mac wireless federated QLoRA: recipe and networking; AWS background"
 type: research
 status: proposed
-updated: 2026-11-30
+updated: 2026-12-03
 sources: ["S162", "S163", "S164", "S165", "S166", "S167", "S168", "S169", "S170", "S171", "S172", "S173", "S174", "S175", "S176", "S177", "S178", "S179", "S180"]
 ---
 
@@ -28,7 +28,7 @@ sources: ["S162", "S163", "S164", "S165", "S166", "S167", "S168", "S169", "S170"
 
 **Measured 2026-11-29:** 25 rounds × 32 packed steps on the first 4,096 lines, 0 failures, direct Tailscale. Full val ppl 25.83, full test 25.10. M1 typical 2.37 s/step without checkpointing (3.7× Pro). [Report](../experiments/2026-11-29-three-mac-4096-federation.md).
 
-**Measured 2026-11-30:** packed union 800 test **24.37**; union 2,400 test **25.80**; Air shard 800 test **27.55**. Extra union tokens overfit; FedAvg (25.10) helps vs one shard. [800-step](../experiments/2026-11-30-packed-local-4096.md), [token controls](../experiments/2026-11-30-packed-local-token-controls.md). Batch/sync calibration and unequal-K remain proposed ([heterogeneous local steps](heterogeneous-local-steps.md)). The 12,288-line preset is unrun.
+**Measured 2026-11-30:** packed union 800 test **24.37**; union 2,400 test **25.80**; Air shard 800 test **27.55**. Extra union tokens overfit; FedAvg (25.10) helps vs one shard. [800-step](../experiments/2026-11-30-packed-local-4096.md), [token controls](../experiments/2026-11-30-packed-local-token-controls.md). Batch/sync calibration remains open. Unequal-K+shards is **implemented** (`--heterogeneous`) and **unmeasured** on three Macs ([heterogeneous local steps](heterogeneous-local-steps.md)). The 12,288-line preset is unrun.
 
 ## 1. What needs to be comparable
 

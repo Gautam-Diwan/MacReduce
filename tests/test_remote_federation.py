@@ -41,6 +41,8 @@ from macreduce.federation.plan import (
     fingerprint,
     format_tailscale,
     load_plan,
+    local_steps_for,
+    shard_counts,
     shard_indices,
     summarize_tailscale,
 )
@@ -91,12 +93,13 @@ class NumericalClient:
     def snapshot(self):
         return {"adapter": self.value.copy()}
 
-    def train_round(self, start):
+    def train_round(self, start, steps=None, learning_rate=None):
         self.calls += 1
-        self.cursor += 2
-        self.value = start["adapter"] + 2 * self.increment
+        count = 2 if steps is None else steps
+        self.cursor += count
+        self.value = start["adapter"] + count * self.increment
         return self.snapshot(), {
-            "tokens": 4, "cursor": self.cursor, "loss": 1.0,
+            "tokens": 2 * count, "cursor": self.cursor, "loss": 1.0,
             "peak_memory_bytes": 1_000_000 * self.increment,
         }
 
@@ -666,8 +669,8 @@ def test_failed_local_round_restores_previous_trainer_state(tmp_path, monkeypatc
     client = clients[int(proxy.cid)]
     good_train = client.backend.train_round
 
-    def fail_after_some_work(start):
-        good_train(start)
+    def fail_after_some_work(start, **kwargs):
+        good_train(start, **kwargs)
         raise RuntimeError("injected local failure")
 
     with monkeypatch.context() as patch:
@@ -759,3 +762,101 @@ def test_explicit_objective_weights_are_used_not_hardware_or_token_counts(tmp_pa
     results = [(proxy, clients[int(proxy.cid)].fit(ins)) for proxy, ins in jobs]
     strategy.aggregate_fit(1, results, [])
     np.testing.assert_allclose(state.adapter["adapter"], [3.4, 3.4])
+
+
+def test_heterogeneous_12288_plan_shards_and_eval_overlap_k():
+    config = load_plan(Path("configs/federation.yaml"), data_size="12288", heterogeneous=True)
+    assert config["mode"] == "gpu"
+    assert config["aggregate"] == "fednova" and config["shard"] == "local-steps"
+    by_id = {row["id"]: row for row in config["clients"]}
+    assert by_id["m4-pro-gpu"]["local_steps"] == 96
+    assert by_id["m4-air-gpu"]["local_steps"] == 80
+    assert by_id["m1-air-gpu"]["local_steps"] == 32
+    assert by_id["m4-air-gpu"]["eval_overlap_local_steps"] == 32
+    assert by_id["m4-pro-gpu"]["weight"] == pytest.approx(96 / 208)
+    counts = shard_counts(config, 12288)
+    assert sum(counts) == 12288 and min(counts) >= 1
+    assert counts[0] > counts[1] > counts[2]
+    shards = [shard_indices(config, row["id"], 12288) for row in config["clients"]]
+    assert sorted(functools.reduce(operator.iadd, shards, [])) == list(range(12288))
+    assert local_steps_for(config, "m4-air-gpu", 11) == 32
+    assert local_steps_for(config, "m4-air-gpu", 12) == 80
+    assert local_steps_for(config, "m4-pro-gpu", 11) == 96
+    with pytest.raises(ValueError, match="gpu or split"):
+        load_plan(Path("configs/federation.yaml"), "ane", "12288", heterogeneous=True)
+    with pytest.raises(ValueError, match="gpu or split"):
+        load_plan(Path("configs/federation.yaml"), "gpu_ane", "12288", heterogeneous=True)
+
+
+def test_heterogeneous_split_12288_machine_level_gpu_k():
+    config = load_plan(Path("configs/federation.yaml"), "split", "12288", heterogeneous=True)
+    assert config["aggregate"] == "fednova" and config["shard"] == "local-steps"
+    by_id = {row["id"]: row for row in config["clients"]}
+    assert list(by_id) == [
+        "m4-pro-gpu", "m4-pro-ane", "m4-air-gpu", "m4-air-ane", "m1-air-gpu",
+    ]
+    assert by_id["m4-pro-gpu"]["local_steps"] == 96
+    assert by_id["m4-pro-ane"]["local_steps"] == 32
+    assert by_id["m4-air-gpu"]["local_steps"] == 80
+    assert by_id["m4-air-ane"]["local_steps"] == 32
+    assert by_id["m1-air-gpu"]["local_steps"] == 32
+    assert by_id["m4-air-gpu"]["eval_overlap_local_steps"] == 32
+    assert "eval_overlap_local_steps" not in by_id["m4-air-ane"]
+    total = 96 + 32 + 80 + 32 + 32
+    assert by_id["m4-pro-gpu"]["weight"] == pytest.approx(96 / total)
+    assert by_id["m4-pro-ane"]["weight"] == pytest.approx(32 / total)
+    counts = shard_counts(config, 12288)
+    assert sum(counts) == 12288 and counts[0] == max(counts) and counts[1] < counts[0]
+    shards = [shard_indices(config, row["id"], 12288) for row in config["clients"]]
+    assert sorted(functools.reduce(operator.iadd, shards, [])) == list(range(12288))
+    assert local_steps_for(config, "m4-air-gpu", 11) == 32
+    assert local_steps_for(config, "m4-air-gpu", 12) == 80
+    assert local_steps_for(config, "m4-air-ane", 11) == 32
+    assert local_steps_for(config, "m4-pro-ane", 11) == 32
+
+
+def test_fednova_commit_uses_dispatched_k_not_plain_mean(tmp_path):
+    config = plan(rounds=1)
+    config.update(heterogeneous=True, aggregate="fednova")
+    for spec, steps in zip(config["clients"], [4, 2, 1], strict=True):
+        spec["local_steps"] = steps
+        spec["weight"] = steps / 7
+    state = RunState(tmp_path / "server", config, DATA_HASH, {"adapter": np.zeros(2, np.float32)})
+    clients = clients_for(tmp_path, config)
+    strategy, jobs = jobs_for(state, clients)
+    for _proxy, ins in jobs:
+        body = verified(ins.config["envelope"], SECRET)
+        assert body["local_steps"] in {4, 2, 1}
+    results = [(proxy, clients[int(proxy.cid)].fit(ins)) for proxy, ins in jobs]
+    strategy.aggregate_fit(1, results, [])
+    np.testing.assert_allclose(state.adapter["adapter"], [33 / 7, 33 / 7])
+    assert state.last_aggregate["kind"] == "fednova"
+    assert state.last_aggregate["norm_ratio_vs_fedavg"] == pytest.approx((33 / 7) / (27 / 7))
+    round_row = json.loads((tmp_path / "server" / "rounds.jsonl").read_text().splitlines()[-1])
+    assert round_row["aggregate"]["kind"] == "fednova"
+    assert set(round_row["clients"]["m4-pro-gpu"]) >= {"local_steps", "tokens", "weight"}
+
+
+def test_heterogeneous_split_flower_commit_logs_k_and_fednova(tmp_path):
+    config = load_plan(Path("configs/federation.yaml"), "split", "12288", heterogeneous=True)
+    config.update(rounds=1, pack_sequences=False, wire="fp32", round_timeout=10, keep_generations=2)
+    state = RunState(tmp_path / "server", config, DATA_HASH, {"adapter": np.zeros(2, np.float32)})
+    clients = clients_for(tmp_path, config)
+    strategy, jobs = jobs_for(state, clients)
+    dispatched = {}
+    for _proxy, ins in jobs:
+        body = verified(ins.config["envelope"], SECRET)
+        dispatched[body["client"]] = body["local_steps"]
+        assert body["learning_rate"] is not None
+    assert dispatched == {
+        "m4-pro-gpu": 96, "m4-pro-ane": 32, "m4-air-gpu": 32, "m4-air-ane": 32, "m1-air-gpu": 32,
+    }
+    results = [(proxy, clients[int(proxy.cid)].fit(ins)) for proxy, ins in jobs]
+    strategy.aggregate_fit(1, results, [])
+    assert state.last_aggregate["kind"] == "fednova"
+    assert np.isfinite(state.adapter["adapter"]).all()
+    round_row = json.loads((tmp_path / "server" / "rounds.jsonl").read_text().splitlines()[-1])
+    assert round_row["aggregate"]["kind"] == "fednova"
+    assert round_row["clients"]["m4-pro-gpu"]["local_steps"] == 96
+    assert round_row["clients"]["m4-air-gpu"]["local_steps"] == 32
+    assert round_row["clients"]["m4-pro-ane"]["weight"] == pytest.approx(32 / 272)

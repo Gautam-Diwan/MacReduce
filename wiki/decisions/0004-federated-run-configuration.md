@@ -31,7 +31,7 @@ sources: ["S06", "S184", "S189"]
 - The 12,288-line run has no single-Mac baseline, so its perplexity must not be reported as a federation-versus-single-Mac comparison until one exists. It is also not the 4,096-line run with more data only: steps per Mac and evaluation cadence differ.
 - With `both`, the first size's full validation and test run on the Air's GPU while the second size trains. Air step times in that window are slower; the M1 still sets the round time.
 - MLflow has no login and is reachable only on the tailnet. Local JSONL files remain the record; MLflow failures are printed and counted, never hidden.
-- Unequal local steps per Mac remain proposed only ([note](../research/heterogeneous-local-steps.md), [S06](../sources/S06.md), [S189](../sources/S189.md)).
+- Uniform K=32 without `--heterogeneous` remains the default (this decision). `--heterogeneous` is implemented for GPU 12288 (K 96/80/32) and split-5 12288 (GPU extra K, ANE 32), both unmeasured on the Macs ([gpu](../research/heterogeneous-local-steps.md), [split](../research/heterogeneous-split-five.md)).
 
 ## Where it lives
 

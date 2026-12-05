@@ -247,7 +247,8 @@ class ResidentLoraClient:
         self.mx.eval(loss, tokens, grads)
         return loss, grads, int(tokens)
 
-    def train_round(self, start: dict | None, steps: int | None = None) -> tuple[dict, dict]:
+    def train_round(self, start: dict | None, steps: int | None = None,
+                    learning_rate: float | None = None) -> tuple[dict, dict]:
         from mlx.utils import tree_map
 
         started = time.perf_counter()
@@ -256,6 +257,8 @@ class ResidentLoraClient:
             self.load_adapter(start)
         tokens_total, loss_total = 0, 0.0
         steps = self.plan["local_steps"] if steps is None else steps
+        if learning_rate is not None:
+            self.optimizer.learning_rate = float(learning_rate)
         self.last_steps = []
         step_started = time.perf_counter()
         bar = tqdm(total=steps, desc=self.spec["id"], unit="step", dynamic_ncols=True)

@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import math
 import uuid
 import zipfile
 from pathlib import Path
@@ -14,7 +15,7 @@ import numpy as np
 from macreduce.cluster.artifacts import MAX_ARTIFACT_BYTES
 from macreduce.cluster.coordinator import atomic_write
 
-from .plan import fingerprint
+from .plan import fingerprint, local_steps_for
 
 
 def pack_adapter(state: dict) -> bytes:
@@ -69,6 +70,7 @@ class RunState:
         self.root = Path(root)
         self.root.mkdir(parents=True, exist_ok=True)
         self.plan = plan
+        self.last_aggregate = None
         self.plan_hash = fingerprint(plan)
         manifest = self.root / "state.json"
         if manifest.exists():
@@ -124,16 +126,69 @@ class RunState:
         names = {row["id"] for row in self.plan["clients"]}
         if set(updates) != names:
             raise ValueError("fixed cohort is incomplete")
-        merged = {k: v.astype(np.float64) for k, v in self.adapter.items()}
+        decoded = {}
         receipts = {}
         for row in self.plan["clients"]:
             delta, receipt = updates[row["id"]]
-            # Validate shape, dtype, byte cap, and finiteness even for direct callers.
-            delta = unpack_adapter(pack_adapter(delta), self.meta["schema"])
-            for key in merged:
-                merged[key] += row["weight"] * delta[key]
+            decoded[row["id"]] = unpack_adapter(pack_adapter(delta), self.meta["schema"])
             receipts[row["id"]] = receipt
-        merged = unpack_adapter(pack_adapter(merged), self.meta["schema"])
+        round_1indexed = self.version + 1
+        steps = {}
+        for row in self.plan["clients"]:
+            metrics = receipts[row["id"]].get("metrics") or {}
+            reported = metrics.get("local_steps")
+            expected = local_steps_for(self.plan, row["id"], round_1indexed)
+            if reported is None:
+                steps[row["id"]] = expected
+            elif type(reported) is not int or reported != expected:
+                raise ValueError("client local_steps does not match the dispatched round plan")
+            else:
+                steps[row["id"]] = reported
+        nova = self.plan.get("aggregate") == "fednova"
+        fedavg = _mix(self.adapter, self.plan, decoded, steps, nova=False)
+        applied = _mix(self.adapter, self.plan, decoded, steps, nova=nova)
+        tau = sum(row["weight"] * steps[row["id"]] for row in self.plan["clients"])
+        self.last_aggregate = {
+            "kind": "fednova" if nova else "fedavg",
+            "tau_eff": tau,
+            **_compare_updates(self.adapter, fedavg, applied),
+            "local_steps": dict(steps),
+        }
+        merged = unpack_adapter(pack_adapter(applied), self.meta["schema"])
         candidate = {**self.meta, "version": self.version + 1,
+                     "kind": self.plan.get("aggregate", "fedavg"),
                      "receipts": {**self.meta["receipts"], str(self.version): receipts}}
         self._publish(merged, candidate)
+
+
+def _mix(adapter, plan, deltas, steps, *, nova: bool) -> dict:
+    merged = {key: value.astype(np.float64) for key, value in adapter.items()}
+    tau = 1.0
+    if nova:
+        tau = sum(row["weight"] * steps[row["id"]] for row in plan["clients"])
+    for row in plan["clients"]:
+        scale = row["weight"]
+        if nova:
+            scale = row["weight"] * tau / steps[row["id"]]
+        delta = deltas[row["id"]]
+        for key in merged:
+            merged[key] += scale * delta[key]
+    return merged
+
+
+def _compare_updates(start: dict, fedavg: dict, applied: dict) -> dict:
+    dot = left = right = 0.0
+    for key, value in start.items():
+        base = np.asarray(value, dtype=np.float64)
+        fa = np.asarray(fedavg[key], dtype=np.float64) - base
+        ap = np.asarray(applied[key], dtype=np.float64) - base
+        dot += float(np.dot(fa.ravel(), ap.ravel()))
+        left += float(np.square(fa).sum())
+        right += float(np.square(ap).sum())
+    denom = math.sqrt(left) * math.sqrt(right)
+    return {
+        "fedavg_update_norm": math.sqrt(left),
+        "applied_update_norm": math.sqrt(right),
+        "cosine_vs_fedavg": None if denom == 0 else dot / denom,
+        "norm_ratio_vs_fedavg": None if left == 0 else math.sqrt(right / left),
+    }

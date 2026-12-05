@@ -40,7 +40,14 @@ from tqdm import tqdm
 from macreduce.cluster.artifacts import CONTROL_RESPONSE_BYTES, MAX_ARTIFACT_BYTES
 from macreduce.cluster.coordinator import atomic_write
 
-from .plan import capture_tailscale, client_spec, fingerprint, format_tailscale
+from .plan import (
+    capture_tailscale,
+    client_spec,
+    fingerprint,
+    format_tailscale,
+    local_steps_for,
+    round_learning_rate,
+)
 from .state import RunState, tensor_digest
 from .wire import decode, encode, layout, pack_encoded, quantize_delta, unpack_encoded
 
@@ -323,9 +330,12 @@ class PersistentClient(Client):
             fit_started = time.time()
             joules = self.sampler.joules() if self.sampler is not None else None
             try:
+                steps = int(request["local_steps"])
+                rate = request.get("learning_rate")
                 _say(f"{self.name}: round {current}/{total} training "
-                     f"{self.plan['local_steps']} local steps")
-                after, metrics = self.backend.train_round(start)
+                     f"{steps} local steps")
+                after, metrics = self.backend.train_round(
+                    start, steps=steps, learning_rate=None if rate is None else float(rate))
                 delta = {key: np.asarray(after[key] - start[key], dtype=np.float32) for key in names}
                 encode_started = time.perf_counter()
                 encoded, self.residual = quantize_delta(delta, self.residual, self.plan["wire"])
@@ -337,7 +347,8 @@ class PersistentClient(Client):
                 atomic_write(directory / "delta.npz", raw)
                 np.savez(directory / "residual.npz", **self.residual)
                 metrics = {**metrics, "client": self.name, "wire": self.plan["wire"],
-                           "encoded_bytes": len(raw), "encode_s": encode_s}
+                           "encoded_bytes": len(raw), "encode_s": encode_s,
+                           "local_steps": steps, "learning_rate": rate}
                 if self.sampler is not None:
                     metrics.update({key: value for key, value in self.sampler.window().items()
                                     if value is not None})
@@ -347,6 +358,7 @@ class PersistentClient(Client):
                 extra = {"round/checkpoint_s": time.perf_counter() - save_started,
                          "round/delta_norm": _norm(delta),
                          "round/ef_residual_norm": _norm(self.residual) if self.residual else None,
+                         "round/local_steps": steps,
                          "round/idle_s": None if self._sent_at is None
                          else fit_started - self._sent_at}
                 if joules is not None and self.sampler.joules() is not None:
@@ -377,7 +389,8 @@ class PersistentClient(Client):
             raise ValueError("local trainer must report this client's peak_memory_bytes")
         response = {**request, "op": "update", "client": self.name,
                     "delta_hash": tensor_digest(form.names, arrays), "metrics": metrics}
-        examples = self.spec["microbatch"] * self.spec["accumulation"] * self.plan["local_steps"]
+        examples = (self.spec["microbatch"] * self.spec["accumulation"]
+                    * int(request["local_steps"]))
         _say(f"{self.name}: update sent; idle until next hello")
         if self.observe_tailscale:
             snapshot = _record_tailscale(self.root, f"round-{current}")
@@ -468,6 +481,15 @@ class FixedCohort(FedAvg):
             values[f"client/{name}/process_maxrss_bytes"] = row.get("process_maxrss_bytes")
             values[f"client/{name}/barrier_idle_s"] = (summary["barrier_s"] - busy
                                                        if row["compute_s"] is not None else None)
+            values[f"client/{name}/local_steps"] = row.get("local_steps")
+            values[f"client/{name}/weight"] = row.get("weight")
+        agg = summary.get("aggregate") or {}
+        if agg:
+            values["round/tau_eff"] = agg.get("tau_eff")
+            values["round/fednova_cosine_vs_fedavg"] = agg.get("cosine_vs_fedavg")
+            values["round/fednova_norm_ratio"] = agg.get("norm_ratio_vs_fedavg")
+            values["round/fedavg_update_norm"] = agg.get("fedavg_update_norm")
+            values["round/applied_update_norm"] = agg.get("applied_update_norm")
         if "tailscale" in summary:
             network, self._tailscale_last = _tailscale_metrics(summary["tailscale"],
                                                                self._tailscale_last)
@@ -526,14 +548,20 @@ class FixedCohort(FedAvg):
             form = layout(self.state.meta["schema"], self.state.plan["wire"])
             sent = decode_parameters(parameters, form.names, form.shapes, form.dtypes)
             digest = tensor_digest(form.names, [sent[key] for key in form.names])
-            body = {**self._body("fit"), "client": name, "start_hash": digest}
+            steps = local_steps_for(self.state.plan, name, current)
+            body = {**self._body("fit"), "client": name, "start_hash": digest,
+                    "local_steps": steps}
+            if self.state.plan.get("heterogeneous"):
+                body["learning_rate"] = round_learning_rate(self.state.plan, self.state.version)
             self.assignments[proxy.cid] = body
             jobs.append((proxy, FitIns(parameters, {"envelope": signed(body, self.token)})))
         self._hello_s = time.perf_counter() - hello_started
         self._fit_started = time.perf_counter()
+        ks = [f"{name} K={local_steps_for(self.state.plan, name, current)}"
+              for name in sorted(by_name)]
         _say(f"round {current}/{total}: dispatched {', '.join(sorted(by_name))} "
              f"join {_clock(self._join_s)} hello {_clock(self._hello_s)}; "
-             f"{self.state.plan['local_steps']} local steps "
+             f"{', '.join(ks)} aggregate={self.state.plan.get('aggregate', 'fedavg')} "
              f"wire={self.state.plan['wire']}")
         expected = None
         if self._barriers:
@@ -589,6 +617,8 @@ class FixedCohort(FedAvg):
             "clients": {
                 name: {
                     "tokens": receipt["metrics"]["tokens"],
+                    "local_steps": receipt["metrics"].get("local_steps"),
+                    "weight": client_spec(self.state.plan, name)["weight"],
                     "loss": receipt["metrics"].get("loss"),
                     "compute_s": receipt["metrics"].get("compute_s"),
                     "encode_s": receipt["metrics"].get("encode_s"),
@@ -617,6 +647,8 @@ class FixedCohort(FedAvg):
                 "peers": paths.get("peers") or [],
                 "reason": paths.get("reason"),
             }
+        if getattr(self.state, "last_aggregate", None):
+            summary["aggregate"] = self.state.last_aggregate
         if self.evaluator is not None:
             summary["evaluation_queued"] = [
                 {"split": split, "batches": batches}
@@ -633,7 +665,9 @@ class FixedCohort(FedAvg):
         for name, row in sorted(summary["clients"].items()):
             compute = "?" if row["compute_s"] is None else f"{float(row['compute_s']):.1f}s"
             loss = "?" if row["loss"] is None else f"{float(row['loss']):.4f}"
-            parts.append(f"{name} compute={compute} loss={loss} tok={row['tokens']} "
+            k = row.get("local_steps")
+            k_s = "" if k is None else f" K={k}"
+            parts.append(f"{name}{k_s} compute={compute} loss={loss} tok={row['tokens']} "
                          f"wire={row['serialized_tensor_bytes']}")
         _say(f"committed global version {self.state.version}/{self.state.plan['rounds']} "
              f"barrier={_clock(barrier_s)} join={_clock(self._join_s)} "
@@ -683,7 +717,10 @@ def serve(state: RunState, address: str, token: str, evaluator=None, tracker=Non
     _say(f"Flower coordinator listening on {address}; mode={state.plan['mode']}; "
          f"version={state.version}/{state.plan['rounds']}; "
          f"clients={','.join(sorted(strategy.expected))}; "
-         f"wire={state.plan['wire']}; local_steps={state.plan['local_steps']}")
+         f"wire={state.plan['wire']}; local_steps={state.plan['local_steps']}; "
+         f"aggregate={state.plan.get('aggregate', 'fedavg')}; "
+         f"shard={state.plan.get('shard', 'equal')}; "
+         f"heterogeneous={state.plan.get('heterogeneous', False)}")
     try:
         if evaluator is not None:
             evaluator.start()

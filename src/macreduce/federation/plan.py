@@ -24,6 +24,8 @@ from .wire import CODECS
 # (machines.<id>.split.devices; default both).
 MODES = {"gpu": ("gpu",), "gpu_ane": ("gpu_ane",), "ane": ("ane",), "split": ("gpu", "ane")}
 COMPUTE_DTYPES = ("float32", "float16", "bfloat16")
+AGGREGATES = ("fedavg", "fednova")
+SHARDS = ("equal", "local-steps")
 
 
 def split_devices(mode: str, settings: dict) -> tuple[str, ...]:
@@ -83,7 +85,8 @@ def data_sizes(path: Path, choice: str | None = None) -> list[str]:
     return [choice]
 
 
-def load_plan(path: Path, mode: str | None = None, data_size: str | None = None) -> dict:
+def load_plan(path: Path, mode: str | None = None, data_size: str | None = None, *,
+              heterogeneous: bool = False) -> dict:
     body = yaml.safe_load(path.read_text())
     if not isinstance(body, dict) or body.get("schema") != 1:
         raise ValueError("federation config requires schema: 1")
@@ -184,6 +187,16 @@ def load_plan(path: Path, mode: str | None = None, data_size: str | None = None)
     if warmup >= rounds * local_steps:
         msg = f"warmup {warmup} must be shorter than {rounds * local_steps} local steps"
         raise ValueError(msg)
+    aggregate = training.get("aggregate", "fedavg")
+    shard = training.get("shard", "equal")
+    if aggregate not in AGGREGATES:
+        raise ValueError("aggregate must be fedavg or fednova")
+    if shard not in SHARDS:
+        raise ValueError("shard must be equal or local-steps")
+    if heterogeneous:
+        _apply_heterogeneous(body, clients, mode)
+        aggregate = "fednova"
+        shard = "local-steps"
     evaluation = body.get("evaluation") or {}
     if not isinstance(evaluation, dict) or set(evaluation) - {"val_batches"}:
         raise ValueError("evaluation takes val_batches; the cadence is per data preset")
@@ -201,6 +214,7 @@ def load_plan(path: Path, mode: str | None = None, data_size: str | None = None)
         "seed": seed,
         "max_seq_length": sequence,
         "rounds": rounds, "local_steps": local_steps,
+        "aggregate": aggregate, "shard": shard, "heterogeneous": heterogeneous,
         "wire": codec, "pack_sequences": packed, "keep_generations": keep,
         "learning_rate": float(lr), "round_timeout": deadline, "recipe": recipe,
         "evaluation": evaluation,
@@ -220,16 +234,127 @@ def data_identity(records: list[dict]) -> str:
     return fingerprint([row["text"] for row in records])
 
 
+def _apply_heterogeneous(body: dict, clients: list[dict], mode: str) -> None:
+    """FedNova + shards ∝ quiet K. GPU: per-machine K. Split: per-client K (GPU extra, ANE 32)."""
+    if mode not in {"gpu", "split"}:
+        raise ValueError("heterogeneous local steps are gpu or split; not ane or gpu_ane")
+    extra = body.get("heterogeneous")
+    if not isinstance(extra, dict):
+        raise ValueError("heterogeneous: in the config must map machines or clients to local_steps")
+    if extra.get("aggregate", "fednova") != "fednova":
+        raise ValueError("heterogeneous runs apply FedNova; omit aggregate or set fednova")
+    if extra.get("shard", "local-steps") != "local-steps":
+        raise ValueError("heterogeneous runs use shard: local-steps")
+    if mode == "split":
+        extra = extra.get("split")
+        if not isinstance(extra, dict):
+            raise ValueError("heterogeneous.split must map client ids to local_steps")
+        _assign_client_steps(clients, extra.get("local_steps"), extra.get("eval_overlap_local_steps"),
+                             key="id", label="client")
+    else:
+        _assign_client_steps(clients, extra.get("local_steps"), extra.get("eval_overlap_local_steps"),
+                             key="machine", label="machine")
+    total = sum(row["local_steps"] for row in clients)
+    for row in clients:
+        row["weight"] = row["local_steps"] / total
+
+
+def _assign_client_steps(clients: list[dict], steps, overlap, *, key: str, label: str) -> None:
+    overlap = overlap or {}
+    if not isinstance(steps, dict) or not steps:
+        msg = f"heterogeneous local_steps maps {label} ids to positive K"
+        raise ValueError(msg)
+    if not isinstance(overlap, dict):
+        msg = f"eval_overlap_local_steps maps {label} ids to K"
+        raise ValueError(msg)
+    names = {row[key] for row in clients}
+    if set(steps) != names:
+        msg = f"heterogeneous local_steps must name every {label} in this cohort"
+        raise ValueError(msg)
+    if set(overlap) - names:
+        msg = f"eval_overlap_local_steps named an unknown {label}"
+        raise ValueError(msg)
+    for row in clients:
+        row["local_steps"] = positive(steps[row[key]], "heterogeneous local_steps", 10000)
+        if row[key] in overlap:
+            dropped = positive(overlap[row[key]], "eval_overlap_local_steps", 10000)
+            if dropped > row["local_steps"]:
+                raise ValueError("eval-overlap K cannot exceed that client's quiet K")
+            row["eval_overlap_local_steps"] = dropped
+
+
+def eval_overlap_round(plan: dict, round_1indexed: int) -> bool:
+    """True while subset eval of the previous version still occupies the Air GPU."""
+    every = plan["evaluation"]["every_rounds"]
+    return round_1indexed >= 1 and (round_1indexed - 1) % every == 0
+
+
+def local_steps_for(plan: dict, name: str, round_1indexed: int) -> int:
+    """K for this client this round. Uniform runs stay on plan['local_steps']."""
+    if not plan.get("heterogeneous"):
+        return plan["local_steps"]
+    spec = client_spec(plan, name)
+    quiet = spec["local_steps"]
+    dropped = spec.get("eval_overlap_local_steps")
+    if dropped is not None and eval_overlap_round(plan, round_1indexed):
+        return dropped
+    return quiet
+
+
+def round_learning_rate(plan: dict, version: int) -> float:
+    """Peak cosine at round-fraction ticks of base K, not each client's AdamW index."""
+    peak = plan["learning_rate"]
+    schedule = plan["recipe"].get("lr_schedule")
+    if schedule is None:
+        return peak
+    iters = plan["rounds"] * plan["local_steps"]
+    tick = min(max(version, 0) * plan["local_steps"], max(iters - 1, 0))
+    warmup = int(schedule.get("warmup", 0))
+    initial = float(schedule.get("warmup_init", 0.0))
+    end = float(schedule.get("end", 0.0))
+    if warmup > 0 and tick < warmup:
+        return initial + (peak - initial) * tick / warmup
+    span = max(1, iters - warmup)
+    progress = (tick - warmup) / span
+    return end + 0.5 * (peak - end) * (1.0 + math.cos(math.pi * progress))
+
+
+def shard_counts(plan: dict, size: int) -> list[int]:
+    """Per-client prefix sizes. local-steps uses largest remainder on quiet K."""
+    names = [row["id"] for row in plan["clients"]]
+    n_clients = len(names)
+    if size < n_clients:
+        raise ValueError("the training prefix needs at least one record per client")
+    if plan.get("shard") != "local-steps":
+        base, extra = divmod(size, n_clients)
+        return [base + (1 if rank < extra else 0) for rank in range(n_clients)]
+    shares = [row["local_steps"] for row in plan["clients"]]
+    total = sum(shares)
+    exact = [share * size / total for share in shares]
+    floors = [int(value) for value in exact]
+    leftover = size - sum(floors)
+    order = sorted(range(n_clients), key=lambda rank: exact[rank] - floors[rank], reverse=True)
+    for rank in order[:leftover]:
+        floors[rank] += 1
+    if any(count < 1 for count in floors):
+        raise ValueError("a local-steps shard would be empty")
+    return floors
+
+
 def shard_indices(plan: dict, name: str, size: int) -> list[int]:
-    """Disjoint seeded IID shards; weights are explicit, not inferred from speed."""
+    """Disjoint seeded IID shards. equal is a stride; local-steps uses contiguous blocks."""
     import numpy as np
 
     names = [row["id"] for row in plan["clients"]]
-    if size < len(names):
-        raise ValueError("the training prefix needs at least one record per client")
     rank = names.index(name)
     order = np.random.default_rng(plan["seed"]).permutation(size)
-    return [int(index) for index in order[rank::len(names)]]
+    if plan.get("shard") != "local-steps":
+        if size < len(names):
+            raise ValueError("the training prefix needs at least one record per client")
+        return [int(index) for index in order[rank::len(names)]]
+    counts = shard_counts(plan, size)
+    start = sum(counts[:rank])
+    return [int(index) for index in order[start:start + counts[rank]]]
 
 
 def bind_address(value: str) -> str:
