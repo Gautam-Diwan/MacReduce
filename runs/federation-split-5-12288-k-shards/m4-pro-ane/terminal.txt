@@ -1,0 +1,1012 @@
+eural engine backward peak 4.0 (block 27)
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:32<00:00,  1.01s/step, loss=3.2000, tokens=16384]
+m4-pro-ane: round 5/80 compute=32.3s loss=3.2000 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1204 22:24:17.354144 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 008950f3-9c5b-4bb8-9511-f48cfb40a3f6
+m4-pro-ane: hello version 5/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message cc5aab84-17da-40a3-ba8f-d9152e9acc5b
+m4-pro-ane: round 6/80 training 32 local steps
+m4-pro-ane:  72%|███████████████████████████████████████████████████████████████████████████████▊                               | 23/32 [00:22<00:08,  1.02step/s, loss=3.0953, tokens=11776]neural engine backward peak 16.0 (block 20)
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:31<00:00,  1.03step/s, loss=3.0790, tokens=16384]
+m4-pro-ane: round 6/80 compute=31.1s loss=3.0790 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1204 22:26:48.031877 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 4d2ee27b-f151-45ca-9e3f-257f34095d38
+m4-pro-ane: hello version 6/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message cac76262-9f87-4e56-9a75-696b4d27ab3a
+m4-pro-ane: round 7/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:30<00:00,  1.04step/s, loss=3.1098, tokens=16384]
+m4-pro-ane: round 7/80 compute=30.9s loss=3.1098 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1204 22:29:16.504095 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 9b5e795d-3d30-4079-9b7c-74c7d4be3142
+m4-pro-ane: hello version 7/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message f6f9fc34-d1bf-41a3-b0bc-f4d23e1e0368
+m4-pro-ane: round 8/80 training 32 local steps
+m4-pro-ane:  75%|███████████████████████████████████████████████████████████████████████████████████▎                           | 24/32 [00:22<00:07,  1.01step/s, loss=3.1149, tokens=12288]neural engine backward peak 16.0 (block 22)
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:30<00:00,  1.06step/s, loss=3.1443, tokens=16384]
+m4-pro-ane: round 8/80 compute=30.3s loss=3.1443 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1204 22:31:43.479844 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 1d709ac7-3962-4bff-a720-fa9141c3cbb2
+m4-pro-ane: hello version 8/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 22f62dd7-65fe-4d56-8560-627ef2b6f0af
+m4-pro-ane: round 9/80 training 32 local steps
+m4-pro-ane:  16%|█████████████████▋                                                                                               | 5/32 [00:04<00:24,  1.10step/s, loss=3.0430, tokens=2560]neural engine backward peak 64.0 (block 18)
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:30<00:00,  1.04step/s, loss=3.1485, tokens=16384]
+m4-pro-ane: round 9/80 compute=30.9s loss=3.1485 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1204 22:34:21.859382 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message c76d8871-e4ea-497d-982a-2dd5df29f0f7
+m4-pro-ane: hello version 9/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message b5a14b85-f7b8-479c-b9f6-b653885107ab
+m4-pro-ane: round 10/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:30<00:00,  1.06step/s, loss=3.1272, tokens=16384]
+m4-pro-ane: round 10/80 compute=30.1s loss=3.1272 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1204 22:36:43.739782 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 32344d21-78cd-4329-b671-7afcea984fe7
+m4-pro-ane: hello version 10/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 8ffac494-81b6-4a0d-a322-c46c6f4c4380
+m4-pro-ane: round 11/80 training 32 local steps
+m4-pro-ane:  34%|██████████████████████████████████████▌                                                                         | 11/32 [00:11<00:19,  1.08step/s, loss=3.0457, tokens=5632]neural engine backward peak 16.0 (block 25)
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:31<00:00,  1.03step/s, loss=3.0719, tokens=16384]
+m4-pro-ane: round 11/80 compute=31.0s loss=3.0719 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1204 22:39:13.103052 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 6fcd478e-bad9-43ff-9b48-1e1c4dfd3099
+m4-pro-ane: hello version 11/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 2a7c199c-3f19-4a18-97ae-7184d0c41c9b
+m4-pro-ane: round 12/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:30<00:00,  1.05step/s, loss=3.1080, tokens=16384]
+m4-pro-ane: round 12/80 compute=30.5s loss=3.1080 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1204 22:41:27.943825 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message c36fbd3c-0fb0-4625-bb7e-dd22df941a12
+m4-pro-ane: hello version 12/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 17fb4756-bc62-4322-b765-d0c13e8ee954
+m4-pro-ane: round 13/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:31<00:00,  1.03step/s, loss=3.0587, tokens=16384]
+m4-pro-ane: round 13/80 compute=31.1s loss=3.0587 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1204 22:44:40.326946 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message be97f403-9164-450f-ba94-f9423c82a93e
+m4-pro-ane: hello version 13/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message c754446d-8d3c-405e-8b88-3dbec91f6403
+m4-pro-ane: round 14/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:31<00:00,  1.02step/s, loss=3.0552, tokens=16384]
+m4-pro-ane: round 14/80 compute=31.5s loss=3.0552 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1204 22:48:02.278386 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 0bea1bb7-8d0f-4aea-bb21-ea65371f6e13
+m4-pro-ane: hello version 14/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 5b5f3432-47a8-4e79-892e-cf1225baf54b
+m4-pro-ane: round 15/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:30<00:00,  1.04step/s, loss=3.0479, tokens=16384]
+m4-pro-ane: round 15/80 compute=31.0s loss=3.0479 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1204 22:50:34.478481 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 030caf4b-cf59-4a57-baf3-27c2d84b24ed
+m4-pro-ane: hello version 15/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message f0cdfe6e-8ece-4523-8276-1b91a04dcb5e
+m4-pro-ane: round 16/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:31<00:00,  1.02step/s, loss=2.9439, tokens=16384]
+m4-pro-ane: round 16/80 compute=31.5s loss=2.9439 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1204 22:53:04.265112 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 28fc7f5c-6639-40e1-b054-31f24abf213a
+m4-pro-ane: hello version 16/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 011fa3ae-9263-4ca5-b8e7-2770785233f0
+m4-pro-ane: round 17/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:31<00:00,  1.01step/s, loss=3.0067, tokens=16384]
+m4-pro-ane: round 17/80 compute=31.7s loss=3.0067 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1204 22:55:42.738507 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message d50480fc-8807-4acf-bfff-7129423b3a59
+m4-pro-ane: hello version 17/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message bb6bf258-ebeb-4e4d-8450-aef477adc7c0
+m4-pro-ane: round 18/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:32<00:00,  1.01s/step, loss=3.0102, tokens=16384]
+m4-pro-ane: round 18/80 compute=32.2s loss=3.0102 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1204 22:58:25.957791 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 3cb0365e-7302-4192-afca-1773707f745c
+m4-pro-ane: hello version 18/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message a986bca9-c178-4af9-b0ac-284f85622471
+m4-pro-ane: round 19/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:32<00:00,  1.00s/step, loss=2.8673, tokens=16384]
+m4-pro-ane: round 19/80 compute=32.1s loss=2.8673 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1204 23:00:51.137792 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message f38fde85-8a38-4a33-9bc1-a6b81af0e925
+m4-pro-ane: hello version 19/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 12311bf1-f940-4769-93a6-d07bacfb2cdc
+m4-pro-ane: round 20/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:32<00:00,  1.01s/step, loss=2.9217, tokens=16384]
+m4-pro-ane: round 20/80 compute=32.2s loss=2.9217 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1204 23:03:19.337890 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 9f372255-05a7-42c6-8aba-86fc08df9511
+m4-pro-ane: hello version 20/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message f1918def-c596-4bf6-a95e-6b38a8186183
+m4-pro-ane: round 21/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:31<00:00,  1.02step/s, loss=2.9659, tokens=16384]
+m4-pro-ane: round 21/80 compute=31.5s loss=2.9659 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1204 23:05:46.109612 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 3409ca46-5d0b-4972-8311-ce1a9cde1853
+m4-pro-ane: hello version 21/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 1cd64a7d-ba7a-4a90-bd5f-dd3cb844ec5d
+m4-pro-ane: round 22/80 training 32 local steps
+m4-pro-ane:  97%|███████████████████████████████████████████████████████████████████████████████████████████████████████████▌   | 31/32 [00:31<00:01,  1.05s/step, loss=2.8181, tokens=15872]neural engine backward peak 64.0 (block 16)
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:31<00:00,  1.00step/s, loss=2.8117, tokens=16384]
+m4-pro-ane: round 22/80 compute=31.9s loss=2.8117 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1204 23:08:19.549638 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message eb688853-9988-4afc-becd-ea74a242ca77
+m4-pro-ane: hello version 22/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message dd1bc12e-3607-421f-9418-dfb935ebdff7
+m4-pro-ane: round 23/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:32<00:00,  1.02s/step, loss=3.0097, tokens=16384]
+m4-pro-ane: round 23/80 compute=32.5s loss=3.0097 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1204 23:10:42.214199 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 248eb11f-0767-435b-9ed9-371a139f3bcc
+m4-pro-ane: hello version 23/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 14832bf7-b8ed-481b-ae2c-b757298f52c6
+m4-pro-ane: round 24/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:32<00:00,  1.01s/step, loss=2.9805, tokens=16384]
+m4-pro-ane: round 24/80 compute=32.3s loss=2.9805 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1204 23:13:10.890692 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message f68100ee-b33f-40a7-9ce7-9b4d133a9ae4
+m4-pro-ane: hello version 24/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 0a5a329a-7c63-40d8-8586-06ec75c7cd60
+m4-pro-ane: round 25/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:32<00:00,  1.00s/step, loss=2.9400, tokens=16384]
+m4-pro-ane: round 25/80 compute=32.1s loss=2.9400 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1204 23:15:39.019639 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 42fa6773-c70b-4f3a-a44e-48d7e39d4f65
+m4-pro-ane: hello version 25/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 02c6e111-9d4f-446b-bf36-34b26691ba10
+m4-pro-ane: round 26/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:31<00:00,  1.01step/s, loss=2.9548, tokens=16384]
+m4-pro-ane: round 26/80 compute=31.8s loss=2.9548 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1204 23:18:12.406875 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 99e3d5b7-b2da-4d0e-bc6f-7e06830f3a04
+m4-pro-ane: hello version 26/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 520a95d4-8389-4cfa-8b69-3a4cd37d33dd
+m4-pro-ane: round 27/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:31<00:00,  1.02step/s, loss=3.0579, tokens=16384]
+m4-pro-ane: round 27/80 compute=31.4s loss=3.0579 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1204 23:20:33.654202 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message d8f8fdcf-77fd-4601-af62-467ee006d383
+m4-pro-ane: hello version 27/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 9ef0dc5d-e8b6-4949-8937-84ea21d8d7cc
+m4-pro-ane: round 28/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:31<00:00,  1.00step/s, loss=2.8672, tokens=16384]
+m4-pro-ane: round 28/80 compute=31.9s loss=2.8672 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1204 23:22:57.982830 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message ea82614c-9cd0-4bfe-8019-bcda749f3e4d
+m4-pro-ane: hello version 28/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 0987d6eb-d944-4e92-934b-26afd2e71318
+m4-pro-ane: round 29/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:32<00:00,  1.01s/step, loss=2.8847, tokens=16384]
+m4-pro-ane: round 29/80 compute=32.2s loss=2.8847 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1204 23:25:54.390622 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message d28f9b0e-05e5-4d15-a011-c6b1357f6e34
+m4-pro-ane: hello version 29/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message bcefebc5-37f5-4a03-aa72-e24698bce033
+m4-pro-ane: round 30/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:32<00:00,  1.01s/step, loss=2.8758, tokens=16384]
+m4-pro-ane: round 30/80 compute=32.2s loss=2.8758 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1204 23:28:36.490754 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 6cae612d-c07d-49a8-bbc4-503c84c61b7f
+m4-pro-ane: hello version 30/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 3e00523a-a2b6-482d-b52f-b4510505913c
+m4-pro-ane: round 31/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:31<00:00,  1.00step/s, loss=2.8330, tokens=16384]
+m4-pro-ane: round 31/80 compute=31.9s loss=2.8330 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1204 23:31:15.610327 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message f96287a6-835b-4d53-858c-0e8adc1aaa90
+m4-pro-ane: hello version 31/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message ab82f33c-8ca7-4d6c-a846-59321e9fbafd
+m4-pro-ane: round 32/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:30<00:00,  1.04step/s, loss=2.8717, tokens=16384]
+m4-pro-ane: round 32/80 compute=30.9s loss=2.8717 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1204 23:33:53.315109 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 6ee9c30e-b25e-4e65-ad09-8f647916f9ab
+m4-pro-ane: hello version 32/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message da017d60-3139-4e2f-b347-f8e1078174b9
+m4-pro-ane: round 33/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:31<00:00,  1.02step/s, loss=2.9149, tokens=16384]
+m4-pro-ane: round 33/80 compute=31.5s loss=2.9149 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1204 23:36:40.952615 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 09e5ce22-e3e1-4c0e-a591-431d1f9ad921
+m4-pro-ane: hello version 33/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 38dac150-0a55-472d-9755-28d9a153be1e
+m4-pro-ane: round 34/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:30<00:00,  1.04step/s, loss=2.8675, tokens=16384]
+m4-pro-ane: round 34/80 compute=30.9s loss=2.8675 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1204 23:39:04.831691 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message a5bbc0ce-6ad6-4089-b18c-02ae7d90a24e
+m4-pro-ane: hello version 34/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 4e10fa06-bfd1-450a-8a17-41ac13199a7a
+m4-pro-ane: round 35/80 training 32 local steps
+m4-pro-ane:  62%|█████████████████████████████████████████████████████████████████████▍                                         | 20/32 [00:19<00:11,  1.06step/s, loss=2.9299, tokens=10240]neural engine backward peak 16.0 (block 24)
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:31<00:00,  1.02step/s, loss=2.9208, tokens=16384]
+m4-pro-ane: round 35/80 compute=31.4s loss=2.9208 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1204 23:41:13.899282 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message a207040d-1a61-4d39-b43b-25fede11efbd
+m4-pro-ane: hello version 35/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 02b3dcd9-043e-4404-bc2d-3c27fa918029
+m4-pro-ane: round 36/80 training 32 local steps
+m4-pro-ane:  28%|███████████████████████████████▊                                                                                 | 9/32 [00:09<00:23,  1.02s/step, loss=2.9781, tokens=4608]neural engine backward peak 4.0 (block 2)
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:32<00:00,  1.02s/step, loss=2.8721, tokens=16384]
+m4-pro-ane: round 36/80 compute=32.6s loss=2.8721 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1204 23:43:54.771009 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message d188306b-16fe-4405-882c-8812d050bfa6
+m4-pro-ane: hello version 36/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 39e54226-e0e6-4477-9612-7bbbac51d730
+m4-pro-ane: round 37/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:32<00:00,  1.01s/step, loss=2.8545, tokens=16384]
+m4-pro-ane: round 37/80 compute=32.3s loss=2.8545 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1204 23:46:32.661832 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 0e300517-c1af-4b83-b4b0-abcd79ba50ec
+m4-pro-ane: hello version 37/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 45db0328-c731-407a-80dc-32575f0091b6
+m4-pro-ane: round 38/80 training 32 local steps
+m4-pro-ane:  88%|█████████████████████████████████████████████████████████████████████████████████████████████████▏             | 28/32 [00:26<00:03,  1.01step/s, loss=2.8480, tokens=14336]neural engine backward peak 64.0 (block 1)
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:30<00:00,  1.06step/s, loss=2.8164, tokens=16384]
+m4-pro-ane: round 38/80 compute=30.2s loss=2.8164 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1204 23:48:56.924393 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 3a62c870-0e04-4c2e-96a3-b5f46b3a5d4a
+m4-pro-ane: hello version 38/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message d3569303-4fc9-4787-b35b-80cfeed8b587
+m4-pro-ane: round 39/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:31<00:00,  1.01step/s, loss=2.7749, tokens=16384]
+m4-pro-ane: round 39/80 compute=31.8s loss=2.7749 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1204 23:51:36.893697 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 9f632181-f974-4b27-b93e-7ceacdf45d92
+m4-pro-ane: hello version 39/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 03532f7a-2094-4589-a548-ff6847abe8d7
+m4-pro-ane: round 40/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:31<00:00,  1.03step/s, loss=2.7481, tokens=16384]
+m4-pro-ane: round 40/80 compute=31.1s loss=2.7481 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1204 23:54:05.119008 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 786720c9-ba5a-4d91-b983-c38ee0c8db49
+m4-pro-ane: hello version 40/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message ef828368-6544-456b-bb30-9a43b17e15bb
+m4-pro-ane: round 41/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:30<00:00,  1.04step/s, loss=2.8920, tokens=16384]
+m4-pro-ane: round 41/80 compute=30.8s loss=2.8920 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1204 23:56:18.067159 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message ad19edf1-351a-4f2d-adbb-f7ffb85de58c
+m4-pro-ane: hello version 41/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message b4139743-346f-4ef3-9fdc-6ac8866823d4
+m4-pro-ane: round 42/80 training 32 local steps
+m4-pro-ane:  84%|█████████████████████████████████████████████████████████████████████████████████████████████▋                 | 27/32 [00:26<00:04,  1.04step/s, loss=2.7983, tokens=13824]neural engine backward peak 64.0 (block 7)
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:31<00:00,  1.02step/s, loss=2.7892, tokens=16384]
+m4-pro-ane: round 42/80 compute=31.2s loss=2.7892 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1204 23:58:23.585410 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 21806684-317a-4c43-a334-087a5ac0cf3d
+m4-pro-ane: hello version 42/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message c2a9cf34-8842-4267-a522-121694db7d16
+m4-pro-ane: round 43/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:32<00:00,  1.01s/step, loss=2.8697, tokens=16384]
+m4-pro-ane: round 43/80 compute=32.5s loss=2.8697 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1205 00:00:50.726879 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message e65897a7-4c53-4e81-a42e-e768bd87734e
+m4-pro-ane: hello version 43/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 4fb05e1d-b02c-40d6-9d7e-a172c7deef68
+m4-pro-ane: round 44/80 training 32 local steps
+m4-pro-ane:  12%|██████████████▏                                                                                                  | 4/32 [00:04<00:28,  1.00s/step, loss=2.8857, tokens=2048]neural engine backward peak 16.0 (block 21)
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:35<00:00,  1.11s/step, loss=2.8927, tokens=16384]
+m4-pro-ane: round 44/80 compute=35.5s loss=2.8927 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1205 00:03:22.894628 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message d66fe62d-6a2c-49cd-819d-8101304410de
+m4-pro-ane: hello version 44/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 46f5dd98-4259-47e8-84c0-4eefe6a8ca3f
+m4-pro-ane: round 45/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:34<00:00,  1.06s/step, loss=2.8256, tokens=16384]
+m4-pro-ane: round 45/80 compute=34.1s loss=2.8256 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1205 00:05:31.031000 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 075e799a-e558-42de-b5f7-7eb63ae21555
+m4-pro-ane: hello version 45/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 683f9a35-b2d0-44d2-b76b-57eaea72b9ae
+m4-pro-ane: round 46/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:32<00:00,  1.00s/step, loss=2.7995, tokens=16384]
+m4-pro-ane: round 46/80 compute=32.1s loss=2.7995 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1205 00:07:32.027797 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 1ab2a8c2-3430-4704-a39b-d632c7c18860
+m4-pro-ane: hello version 46/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message d1d35b51-a4d4-45a5-a3eb-26b2d63ba74e
+m4-pro-ane: round 47/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:32<00:00,  1.00s/step, loss=2.7831, tokens=16384]
+m4-pro-ane: round 47/80 compute=32.2s loss=2.7831 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1205 00:09:37.849337 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 5d3653a6-1804-4f5b-aae3-f8b44da0903d
+m4-pro-ane: hello version 47/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message bca90a9b-4d94-4a64-bf73-6c5bc8e7fc0f
+m4-pro-ane: round 48/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:32<00:00,  1.01s/step, loss=2.7943, tokens=16384]
+m4-pro-ane: round 48/80 compute=32.4s loss=2.7943 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1205 00:12:51.609426 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message b9bdc0e0-e7a1-4a85-b735-76910bc04af9
+m4-pro-ane: hello version 48/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message d49d280e-b303-4845-8374-292551a69e87
+m4-pro-ane: round 49/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:32<00:00,  1.03s/step, loss=2.7808, tokens=16384]
+m4-pro-ane: round 49/80 compute=33.0s loss=2.7808 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1205 00:16:29.776987 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message e2bc2b23-738e-4ce2-9189-d7fe7516d68d
+m4-pro-ane: hello version 49/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 573dfa26-47e3-410c-9299-763f1b1edcde
+m4-pro-ane: round 50/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:32<00:00,  1.00s/step, loss=2.7168, tokens=16384]
+m4-pro-ane: round 50/80 compute=32.0s loss=2.7168 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1205 00:19:38.631974 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 049bd837-a8d4-4402-a99b-bf98b6d2e2af
+m4-pro-ane: hello version 50/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message c124dafd-ed46-47b4-9881-ff1e58ff5a3b
+m4-pro-ane: round 51/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:32<00:00,  1.01s/step, loss=2.8152, tokens=16384]
+m4-pro-ane: round 51/80 compute=32.2s loss=2.8152 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1205 00:21:58.205353 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message a74bafd7-c4b1-4d08-9b35-5e181b22470f
+m4-pro-ane: hello version 51/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 6aebaa18-f4dd-429f-99ab-40d51569cccb
+m4-pro-ane: round 52/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:32<00:00,  1.02s/step, loss=2.7981, tokens=16384]
+m4-pro-ane: round 52/80 compute=32.5s loss=2.7981 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1205 00:23:53.826044 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 5a06a17a-aced-45d6-bca8-5a2d6716910a
+m4-pro-ane: hello version 52/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message e25430b8-20cb-45f3-984d-0575feee5468
+m4-pro-ane: round 53/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:32<00:00,  1.02s/step, loss=2.8013, tokens=16384]
+m4-pro-ane: round 53/80 compute=32.8s loss=2.8013 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1205 00:26:03.715255 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message c9133097-251b-4f7e-bbdb-3df3d2a1949b
+m4-pro-ane: hello version 53/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 607c6bcc-605c-4641-a48e-d5078a0e31d9
+m4-pro-ane: round 54/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:32<00:00,  1.03s/step, loss=2.8115, tokens=16384]
+m4-pro-ane: round 54/80 compute=33.0s loss=2.8115 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1205 00:28:03.209111 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 2ca1acfe-ef74-4758-aed5-16a0d9a9e81e
+m4-pro-ane: hello version 54/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message a2841db4-bc90-4998-ac80-c875c4f498bc
+m4-pro-ane: round 55/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:33<00:00,  1.05s/step, loss=2.7265, tokens=16384]
+m4-pro-ane: round 55/80 compute=33.5s loss=2.7265 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1205 00:29:53.628706 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 01c57c9a-30d5-427c-bc57-eaaa809bd661
+m4-pro-ane: hello version 55/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 20398df3-bf48-4cec-a4be-6c5006ec3b10
+m4-pro-ane: round 56/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:31<00:00,  1.00step/s, loss=2.8134, tokens=16384]
+m4-pro-ane: round 56/80 compute=32.0s loss=2.8134 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1205 00:31:42.973249 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 52cafd9f-e102-4b33-92f9-5b685541bd80
+m4-pro-ane: hello version 56/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message f93954a6-497b-4939-bfad-2b54b9bec1b9
+m4-pro-ane: round 57/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:32<00:00,  1.00s/step, loss=2.7515, tokens=16384]
+m4-pro-ane: round 57/80 compute=32.1s loss=2.7515 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1205 00:33:30.431209 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 9d581d09-b53b-460e-b2fe-52bc9443e5a2
+m4-pro-ane: hello version 57/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message b499a633-4a0c-4b13-9672-dfb37c0970fd
+m4-pro-ane: round 58/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:31<00:00,  1.00step/s, loss=2.6613, tokens=16384]
+m4-pro-ane: round 58/80 compute=31.9s loss=2.6613 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1205 00:35:34.139718 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message c71dc293-d87d-455b-a763-3c78385b9277
+m4-pro-ane: hello version 58/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message c38bda95-27a3-4792-8631-3ef6b1bc8071
+m4-pro-ane: round 59/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:31<00:00,  1.01step/s, loss=2.6556, tokens=16384]
+m4-pro-ane: round 59/80 compute=31.7s loss=2.6556 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1205 00:37:23.425913 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 4338c6ba-d81b-47cd-8d15-4ae4024320c4
+m4-pro-ane: hello version 59/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message d96b6601-7c5f-4618-8381-3b1ad3f87ac1
+m4-pro-ane: round 60/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:31<00:00,  1.00step/s, loss=2.8020, tokens=16384]
+m4-pro-ane: round 60/80 compute=31.9s loss=2.8020 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1205 00:39:02.734987 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message f95c8782-afaf-4e11-8347-ef843cc9a257
+m4-pro-ane: hello version 60/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message db5b2536-3017-4870-a12b-b79a1a7b30a6
+m4-pro-ane: round 61/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:31<00:00,  1.01step/s, loss=2.7324, tokens=16384]
+m4-pro-ane: round 61/80 compute=31.8s loss=2.7324 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1205 00:41:01.135840 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 2e6ddd9d-82fe-4f2e-be2d-8361866eb8d4
+m4-pro-ane: hello version 61/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message f7f9d35b-bcda-4b23-b21d-e954854e5631
+m4-pro-ane: round 62/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:31<00:00,  1.02step/s, loss=2.7332, tokens=16384]
+m4-pro-ane: round 62/80 compute=31.5s loss=2.7332 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1205 00:43:18.429957 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 4964c169-6cb7-4549-9d49-a0d9d476d4c5
+m4-pro-ane: hello version 62/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message b53c330d-ef62-4bd2-8f35-925f758a82fd
+m4-pro-ane: round 63/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:31<00:00,  1.00step/s, loss=2.8305, tokens=16384]
+m4-pro-ane: round 63/80 compute=32.0s loss=2.8305 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1205 00:45:23.258298 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message b0011b89-5258-49ff-8a55-cd979bf608ef
+m4-pro-ane: hello version 63/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message b9326392-402c-4b8d-ab9b-f2c7f103283d
+m4-pro-ane: round 64/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:32<00:00,  1.01s/step, loss=2.7589, tokens=16384]
+m4-pro-ane: round 64/80 compute=32.4s loss=2.7589 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1205 00:47:25.063956 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 0f6fb39a-2be0-474d-ad6b-78a5321c5276
+m4-pro-ane: hello version 64/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 45dc187f-a68e-4a1b-b4b2-7e866948f012
+m4-pro-ane: round 65/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:31<00:00,  1.01step/s, loss=2.7784, tokens=16384]
+m4-pro-ane: round 65/80 compute=31.6s loss=2.7784 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1205 00:49:28.929180 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message f0fdc13e-d7cb-4659-82f1-70e093ae364b
+m4-pro-ane: hello version 65/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message d14f3f9a-0ea9-4b9c-9708-ffa39ec41243
+m4-pro-ane: round 66/80 training 32 local steps
+m4-pro-ane:  25%|████████████████████████████▎                                                                                    | 8/32 [00:08<00:23,  1.02step/s, loss=2.7430, tokens=4096]neural engine backward peak 16.0 (block 23)
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:31<00:00,  1.01step/s, loss=2.7218, tokens=16384]
+m4-pro-ane: round 66/80 compute=31.6s loss=2.7218 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1205 00:51:37.002768 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message fd68e0e6-54c3-482e-a679-86af478e9a1c
+m4-pro-ane: hello version 66/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 1be112b8-f442-4f80-825e-1e34f46cc0aa
+m4-pro-ane: round 67/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:31<00:00,  1.00step/s, loss=2.7305, tokens=16384]
+m4-pro-ane: round 67/80 compute=31.9s loss=2.7305 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1205 00:53:27.360596 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 89257526-d534-4306-9891-2a2fd8835741
+m4-pro-ane: hello version 67/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 85690cff-5176-4dbc-ae2a-0858f0217d6d
+m4-pro-ane: round 68/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:31<00:00,  1.00step/s, loss=2.6792, tokens=16384]
+m4-pro-ane: round 68/80 compute=31.9s loss=2.6792 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1205 00:55:31.815234 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message af3e646f-2412-45f7-a740-aefb0ade0a66
+m4-pro-ane: hello version 68/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message ecd10b21-d0ce-42c6-9547-7f22c181cbbe
+m4-pro-ane: round 69/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:32<00:00,  1.02s/step, loss=2.7297, tokens=16384]
+m4-pro-ane: round 69/80 compute=32.5s loss=2.7297 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1205 00:57:36.835043 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message ccee8fcf-219d-4027-b3ee-128c398452a5
+m4-pro-ane: hello version 69/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 5aaa2bb1-67f0-4865-8bb4-20d39250965d
+m4-pro-ane: round 70/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:31<00:00,  1.00step/s, loss=2.8216, tokens=16384]
+m4-pro-ane: round 70/80 compute=32.0s loss=2.8216 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1205 00:59:38.187245 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message d50e699c-af9c-4058-a821-78d3c82004bd
+m4-pro-ane: hello version 70/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message b6923b9f-7d59-45db-aa4a-f17273290526
+m4-pro-ane: round 71/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:32<00:00,  1.01s/step, loss=2.7407, tokens=16384]
+m4-pro-ane: round 71/80 compute=32.3s loss=2.7407 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1205 01:01:39.226264 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message ba3ec152-0b79-4b91-833b-5f40e90d7a29
+m4-pro-ane: hello version 71/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 1d7b005a-3d9e-4d09-a4f1-95f8a9f0dd7c
+m4-pro-ane: round 72/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:32<00:00,  1.00s/step, loss=2.7309, tokens=16384]
+m4-pro-ane: round 72/80 compute=32.1s loss=2.7309 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1205 01:03:23.366222 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 026993ed-c4f9-47d5-9a76-75d506b4c75a
+m4-pro-ane: hello version 72/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 0830142d-89f8-47bc-be39-4f7ca592feb5
+m4-pro-ane: round 73/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:32<00:00,  1.00s/step, loss=2.7232, tokens=16384]
+m4-pro-ane: round 73/80 compute=32.1s loss=2.7232 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1205 01:05:35.233509 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message e0af3581-158e-4ce7-8caf-cca0eb83fdb2
+m4-pro-ane: hello version 73/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 3eae1fd0-2414-476c-bb51-e24e257608e5
+m4-pro-ane: round 74/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:31<00:00,  1.01step/s, loss=2.7607, tokens=16384]
+m4-pro-ane: round 74/80 compute=31.8s loss=2.7607 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1205 01:07:29.961995 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message dbb3e825-f1e0-416f-bcb3-0ec6d5ab3c2e
+m4-pro-ane: hello version 74/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 0c44643c-3c3a-48b2-bedf-fa9ce9e79843
+m4-pro-ane: round 75/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:31<00:00,  1.00step/s, loss=2.7613, tokens=16384]
+m4-pro-ane: round 75/80 compute=32.0s loss=2.7613 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1205 01:09:32.106344 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 1ea1e656-f8bb-430b-a6c4-849871524b7d
+m4-pro-ane: hello version 75/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message b6a464d8-4809-46fc-8fe3-23d2cfa22a44
+m4-pro-ane: round 76/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:32<00:00,  1.00s/step, loss=2.7459, tokens=16384]
+m4-pro-ane: round 76/80 compute=32.1s loss=2.7459 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1205 01:11:34.550421 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+I1205 01:11:34.568109 13499365 ev_poll_posix.cc:588] FD from fork parent still in poll list: fd(13, generation: 1)
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 516f2200-786f-4199-8912-a301b3d4059f
+m4-pro-ane: hello version 76/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message d4507c43-2f16-43d2-a4c3-5dae5d6d5a44
+m4-pro-ane: round 77/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:32<00:00,  1.01s/step, loss=2.7537, tokens=16384]
+m4-pro-ane: round 77/80 compute=32.3s loss=2.7537 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1205 01:13:17.257487 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 2ae99f6c-3b50-44f1-8950-1861b46b1de3
+m4-pro-ane: hello version 77/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 1e538a57-f5e6-4994-8375-26d01992390f
+m4-pro-ane: round 78/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:32<00:00,  1.01s/step, loss=2.6464, tokens=16384]
+m4-pro-ane: round 78/80 compute=32.3s loss=2.6464 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1205 01:15:25.749489 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 4930565e-aa91-4dc7-84c2-3a3cc6b5550a
+m4-pro-ane: hello version 78/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message c746067e-e8fb-4afc-80ec-8d68c525e56f
+m4-pro-ane: round 79/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:32<00:00,  1.01s/step, loss=2.7889, tokens=16384]
+m4-pro-ane: round 79/80 compute=32.2s loss=2.7889 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1205 01:17:47.620654 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: get_properties message 47e3c2de-e413-4a5c-8f3e-7ab4d1a6ca6f
+m4-pro-ane: hello version 79/80
+INFO :      Sent reply
+INFO :      
+INFO :      Received: train message 0a640654-11c5-4615-93e1-34baaabcd55d
+m4-pro-ane: round 80/80 training 32 local steps
+m4-pro-ane: 100%|███████████████████████████████████████████████████████████████████████████████████████████████████████████████| 32/32 [00:31<00:00,  1.00step/s, loss=2.6886, tokens=16384]
+m4-pro-ane: round 80/80 compute=32.0s loss=2.6886 tokens=16384 encoded=6049646B peak=0.82GB; sending
+m4-pro-ane: update sent; idle until next hello
+I1205 01:20:18.339452 13119379 fork_posix.cc:71] Other threads are currently calling into gRPC, skipping fork() handlers
+tailscale Edmund's MacBook Pro Gautam’s MacBook Air:direct MacBook Air (199):idle V2218:offline
+INFO :      Sent reply
+INFO :      
+INFO :      Received: reconnect message 08df80eb-dac2-4394-ae0c-12dc0356b00c
+INFO :      Disconnect and shut down
+m4-pro-ane: session ended after the final round (80)
+🏃 View run 12288-b8d05237-m4-pro-ane at: http://gautams-macbook-air-1:5050/#/experiments/1/runs/48a60aef1e604d12a949bdfd6f84070c
+🧪 View experiment at: http://gautams-macbook-air-1:5050/#/experiments/1
+MLflow: worker m4-pro-ane closed; 1217 sends, 0 failed
+{
+  "phases": [
+    {
+      "data_size": "12288",
+      "client": "m4-pro-ane",
+      "checkpoint": "runs/federation-split-5-12288-k-shards/m4-pro-ane/data-12288"
+    }
+  ],
+  "scope": "explicit fixed-round pilot; hardware batch/sync calibration is TODO"
+}
+(macreduce-lab) edmund@Edmunds-MacBook-Pro MacReduce % 
