@@ -2,7 +2,7 @@
 title: "Run three-Mac federation over Tailscale with Flower"
 type: implementation
 status: active
-updated: 2026-12-03
+updated: 2026-12-05
 sources: ["S166", "S175", "S181", "S182", "S183"]
 ---
 
@@ -10,7 +10,7 @@ sources: ["S166", "S175", "S181", "S182", "S183"]
 
 The M4 Air 24 GB runs a CPU NumPy coordinator **and a separate local training process**. The M4 Pro 16 GB and M1 Air run one training process each. No AWS instance or fourth machine is used. Tailscale provides the encrypted network; Flower 1.43.0 provides gRPC dispatch/array transport. MacReduce supplies the trainer, signed logical identities, fixed-cohort reduction and persistent recovery state. Config `coordinator: m4-air` records this host; it is a machine label, not a Tailscale hostname.
 
-**Scope:** this is an explicit fixed-round remote path, not the finalized proposal experiment. The [hardware batch/accumulation, data allocation, and synchronization calibration is still a TODO](../project/roadmap.md). `configs/federation.yaml` runs 32 packed local steps per round, 25 rounds on 4,096 lines or 80 on 12,288 (about three epochs each) with int8 deltas, error feedback, the reference warmup + cosine schedule, bfloat16 compute on the M4s, and float16 compute on the M1 (LoRA and AdamW float32 everywhere). The [2026-11-28 three-round test](../experiments/2026-11-28-three-mac-int8-federation.md) passed on all three Macs. The [2026-11-29 4,096-line run](../experiments/2026-11-29-three-mac-4096-federation.md) completed 25 rounds with full-split evaluation (test ppl 25.10). `--data-size 12288` has not been run.
+**Scope:** this is an explicit fixed-round remote path, not the finalized proposal experiment. The [hardware batch/accumulation, data allocation, and synchronization calibration is still a TODO](../project/roadmap.md). `configs/federation.yaml` runs 32 packed local steps per round, 25 rounds on 4,096 lines or 80 on 12,288 (about three epochs each) with int8 deltas, error feedback, the reference warmup + cosine schedule, bfloat16 compute on the M4s, and float16 compute on the M1 (LoRA and AdamW float32 everywhere). The [2026-11-28 three-round test](../experiments/2026-11-28-three-mac-int8-federation.md) passed on all three Macs. The [2026-11-29 4,096-line run](../experiments/2026-11-29-three-mac-4096-federation.md) completed 25 rounds with full-split evaluation (test ppl 25.10). GPU `--data-size 12288` (uniform or `--heterogeneous`) has not been run. Five-client split `--data-size 12288 --heterogeneous` completed 80 rounds (test **26.54**; [report](../experiments/2026-12-05-five-client-split-12288.md)).
 
 ## Backend and cohort support
 
@@ -158,7 +158,7 @@ uv run macreduce federation coordinator --mode gpu --host tailscale \
 
 ## Start the 12,288-line heterogeneous five-client split run
 
-**Implemented, not measured.** `--mode split --heterogeneous` is **not** the three-GPU K map. Extra K only on **M4 GPUs** (Pro **96**, Air **80** quiet / **32** eval-overlap). ANE clients and M1 stay **K=32**. Shards and pᵢ ∝ quiet K (96:32:80:32:32). FedNova. Same JSONL / mactop / figures / MLflow / GPU eval. All five workers plus the coordinator must pass `--heterogeneous`. Tree `runs/federation-split-5-12288-k-shards/`. Do not restore M1 ANE.
+**Measured 2026-12-05** (test **26.54**, val **27.20**, wall **3:08:31**). `--mode split --heterogeneous` is **not** the three-GPU K map. Extra K only on **M4 GPUs** (Pro **96**, Air **80** quiet / **32** eval-overlap). ANE clients and M1 stay **K=32**. Shards and pᵢ ∝ quiet K (96:32:80:32:32). FedNova. Same JSONL / mactop / figures / MLflow / GPU eval. All five workers plus the coordinator must pass `--heterogeneous`. Tree `runs/federation-split-5-12288-k-shards/`. Do not restore M1 ANE. Extra K on the Air GPU (eval host) became the late-run straggler; keep that client at **K=32** on a rerun.
 
 ```sh
 uv run macreduce federation plan --mode split --data-size 12288 --heterogeneous

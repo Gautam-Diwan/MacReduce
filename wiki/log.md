@@ -2,7 +2,7 @@
 title: "MacReduce wiki change log"
 type: log
 status: active
-updated: 2026-12-03
+updated: 2026-12-05
 sources: ["S01"]
 ---
 
@@ -707,3 +707,10 @@ Inspected scope: `federation/plan.py`, `configs/federation.yaml`, Flower loopbac
 Inspected scope: index, state, README, Tailscale runbook, heterogeneous notes.
 
 - **Recorded:** `--heterogeneous` is implemented for `--mode gpu` and `--mode split` at 12288; both unmeasured on the physical Macs. Commands stay in the Tailscale runbook. The `Final Report/` PDF is not in this commit.
+
+## 2026-12-05 — Five-client split 12288 heterogeneous K+shards measured
+
+Inspected scope: coordinator `evaluations.jsonl` / `rounds.jsonl` / `state.json` under `runs/federation-split-5-12288-k-shards/`; Air GPU, Air ANE, and M1 `worker.json` on this Air copy (Pro workers not copied). Redacted JSONL: [evidence/federation-split-5-12288-2026-12-05](../evidence/federation-split-5-12288-2026-12-05/README.md). Report: [2026-12-05](experiments/2026-12-05-five-client-split-12288.md).
+
+- **Measured:** run `b8d05237…`, 80/80, 5/0, FedNova, int8 5.83 MB. Full test ppl **26.54**, full val **27.20**. Subset best v10 **23.29** then rose to ~26. Wall **3:08:31** plus ~23 min finish eval. Pro GPU K=96 mean **70.6 s**. Air GPU extra K was the straggler **43/80** rounds. Air ANE retries **1365**, peak **0.82 GB**. Quality vs 4096 split-5 **26.04** and vs GPU FedAvg **25.10** both worse. Predicted 2.2 h wall falsified.
+- **Inferred:** ~8.6 shard-epochs overfit; do not extra-K the eval-host Air GPU; ANE is a down-weighted M4 replica, not the quality path. GPU `--heterogeneous` 12288 remains unmeasured. Pro worker trees were not on this Air copy.

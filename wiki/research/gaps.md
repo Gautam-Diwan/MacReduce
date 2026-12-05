@@ -2,7 +2,7 @@
 title: "Unknowns contradictions and next literature searches"
 type: research-ledger
 status: active
-updated: 2026-12-03
+updated: 2026-12-05
 sources: ["S02", "S03", "S06", "S07", "S08", "S09", "S10", "S12", "S25", "S27", "S28", "S29", "S30", "S31", "S33", "S36"]
 ---
 
@@ -17,7 +17,7 @@ This ledger distinguishes missing implementation, missing evidence, and incomple
 | Priority | Gap or contradiction | Why it matters | Resolution |
 |---|---|---|---|
 | P0 | **Explicit ANE training is unpinned.** ANEForge, Orion, and maderix are named in `macreduce train-plan`. Orion and maderix have no import to probe. None has been executed | The course comparison is explicit call versus GPU | Pin one commit in a separate environment, run one step, and require a compute plan or power trace before keeping a perplexity |
-| P0 | **No second Mac** | Multi-Mac FedAvg exists ([2026-11-29](../experiments/2026-11-29-three-mac-4096-federation.md), test 25.10). Packed union 800 (24.37), union 2,400 (25.80), and Air shard 800 (27.55) exist ([token controls](../experiments/2026-11-30-packed-local-token-controls.md)). All-reduce and `12288` do not. Unequal K+shards on 12288 is implemented (`--heterogeneous`) and unmeasured | Do not treat +0.73 ppl as a missing-token effect; extra union tokens overfit. Federation helps vs one shard |
+| P0 | **No second Mac** | Multi-Mac FedAvg exists ([2026-11-29](../experiments/2026-11-29-three-mac-4096-federation.md), test 25.10). Packed union 800 (24.37), union 2,400 (25.80), and Air shard 800 (27.55) exist ([token controls](../experiments/2026-11-30-packed-local-token-controls.md)). All-reduce and GPU `12288` do not. Split-5 12288 `--heterogeneous` is measured (test 26.54; [report](../experiments/2026-12-05-five-client-split-12288.md)). GPU `--heterogeneous` 12288 is still unmeasured | Do not treat +0.73 ppl as a missing-token effect; extra union tokens overfit. Federation helps vs one shard |
 | P0 | **Overlap of Neural Engine inference and GPU training is unmeasured** | Future scope, not the course rubric | Leave it out of the scored table |
 | P0 | **Scheduler code exists; the course question moved.** Placement for serving is implemented. The 10-805 proposal is federated QLoRA, not the serving sweep | The old "nothing is built" line was stale | [federated](../../src/macreduce/federation/federated.py), [proposal](../../docs/proposal.md) |
 | P0 | **Does the serving drafter execute on the ANE of this M4?** A decoder block's linear and matmul ops are planned on the Neural Engine. The saved run had two bandwidth samples at 14 GB/s, and the three-sample gate left that 0.000170 s time out of the ranking ([decoder](../../evidence/ane-decoder/README.md)). A 28-layer Qwen3-0.6B-shaped forward compiled once at 0.0207 s with 1,213 Neural Engine ops; the package was not saved because the disk is full ([infer](../../evidence/infer-qwen3/README.md)) | The pinned Qwen3 weights are still not the Core ML weights. mactop remains system-wide | Free enough disk to save the 28-layer package, then compare a converted draft's tokens with MLX |

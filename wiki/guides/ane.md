@@ -2,7 +2,7 @@
 title: "Integrate ANE training through falsifiable gates"
 type: implementation
 status: proposed
-updated: 2026-12-03
+updated: 2026-12-05
 sources: ["S10", "S11", "S12", "S16", "S37"]
 ---
 
@@ -16,7 +16,7 @@ sources: ["S10", "S11", "S12", "S16", "S37"]
 
 Before a new `aneforge` call, search [ANEForge lookup](../queries/aneforge.md). The call rules are in [Write an ANEForge program](aneforge.md).
 
-One Qwen3 decoder block, frozen base plus LoRA, compiles for the Neural Engine and is the GPU+ANE training suffix; `ane` / split-ANE clients compile all 28. The other GPU blocks stay 4-bit QLoRA. The fp16 backward scales the cotangent to peak **256**, then 64, 16, 4, 1, …; a nonfinite result retries the next rung. After a block’s first finite peak it starts there on later rows and re-probes 256 every 32 rows. Peak 1 underflowed LoRA-A early in training (cosine −0.27 at step 10); peak 256 kept cosine ≥ 0.990 and overflowed 1–5 of 28 blocks per row. Five-client split retried ~6300 times because 256 was tried every row. Sticky peak on three-Mac `--mode ane` cut M4 retries to **~390** ([report](../experiments/2026-12-03-three-mac-ane-4096.md)). ANEForge 0.4.0 has also run a linear Adam step and a matmul on device mask 0x4, recorded in [evidence/ane-forge](../../evidence/ane-forge/README.md).
+One Qwen3 decoder block, frozen base plus LoRA, compiles for the Neural Engine and is the GPU+ANE training suffix; `ane` / split-ANE clients compile all 28. The other GPU blocks stay 4-bit QLoRA. The fp16 backward scales the cotangent to peak **256**, then 64, 16, 4, 1, …; a nonfinite result retries the next rung. After a block’s first finite peak it starts there on later rows and re-probes 256 every 32 rows. Peak 1 underflowed LoRA-A early in training (cosine −0.27 at step 10); peak 256 kept cosine ≥ 0.990 and overflowed 1–5 of 28 blocks per row. Five-client split retried ~6300 times because 256 was tried every row. Sticky peak on three-Mac `--mode ane` cut M4 retries to **~390** ([report](../experiments/2026-12-03-three-mac-ane-4096.md)). Concurrent split-5 12288 on the Air (GPU+ANE+eval) recorded Air ANE retries **1365** / 2562 ([report](../experiments/2026-12-05-five-client-split-12288.md)). ANEForge 0.4.0 has also run a linear Adam step and a matmul on device mask 0x4, recorded in [evidence/ane-forge](../../evidence/ane-forge/README.md).
 
 ## Candidate selection
 

@@ -1,14 +1,14 @@
 ---
 title: "Heterogeneous local steps for five-client split"
 type: research
-status: proposed
-updated: 2026-12-03
+status: measured
+updated: 2026-12-05
 sources: ["S06", "S163", "S187", "S188", "S189", "S190"]
 ---
 
 # Heterogeneous local steps for five-client split
 
-**Status: implemented, unmeasured on five clients.** Enable with `--mode split --data-size 12288 --heterogeneous`. Extra K only on M4 GPUs (**96 / 80**), ANE and M1 **32**, Air GPU **32** on eval-overlap. FedNova, shards ∝ quiet K. Do not copy the three-GPU K **96/80/32** vector onto five identities. Commands: [Tailscale runbook](../guides/tailscale-federation.md).
+**Status: implemented; 12288 five-client run measured 2026-12-05.** Enable with `--mode split --data-size 12288 --heterogeneous`. Extra K only on M4 GPUs (**96 / 80**), ANE and M1 **32**, Air GPU **32** on eval-overlap. FedNova, shards ∝ quiet K. Do not copy the three-GPU K **96/80/32** vector onto five identities. Commands: [Tailscale runbook](../guides/tailscale-federation.md). Report: [2026-12-05](../experiments/2026-12-05-five-client-split-12288.md).
 
 **Do not** cut M1 below K=32 (same 5.83 MB / ~16–24 s tax). **Do not** restore M1 ANE (six-client stall; [2026-12-03 ANE](../experiments/2026-12-03-three-mac-ane-4096.md) M1 train loss ~10). GPU only for the quality 12288 arm is still the better first run ([three-Mac note](heterogeneous-local-steps.md)).
 
@@ -27,6 +27,10 @@ Same 25×32 packed int8 recipe as GPU FedAvg. Five identities, **1/5** weights, 
 **Measured systems:** barrier mean **99 s**. M1 GPU (checkpointing on) mean **80.5 s** still sets the barrier. Quiet M4s finish in **27–40 s**. Air GPU **61–64 s** on eval-overlap rounds **6, 11, 16, 21** (coordinator GPU eval on the Air). Pro GPU idle vs M1: **~22 min** over 25 rounds (`25 × (80.5 − 27.2)`). ANE peak **0.82 GB**; sticky-peak was **not** on this run (retries ~6300; later ane-only ~390).
 
 Same-Mac **GPU + ANE** share one SoC. Extra K on **both** identities is not two independent idle fills.
+
+## How split-5 12288 heterogeneous did (measured 2026-12-05)
+
+80 rounds, FedNova, shards ∝ K. Full test **26.54**, full val **27.20** (worse than 4096 split **26.04**). Subset **23.29 at v10**, then rose to ~26. Wall **3:08:31**. Pro GPU K=96 mean **70.6 s**. Air GPU extra K became the straggler **43/80** rounds. Air ANE retries **1365**, peak **0.82 GB**. Quality bet and 2.2 h wall bet **falsified**. Extra K only on **Pro GPU**; keep Air GPU at **32** if it hosts eval+ANE.
 
 ## Epoch math (inferred)
 
@@ -70,7 +74,7 @@ Idle-fill K from quiet step times (M1 80.5 s, **if** each client were alone on t
 5. **LR by round fraction** of base K=32 (same as the three-GPU arm).
 6. Sticky-peak ANE (now in code) should cut retries vs this run’s ~6300; that **shortens** ANE compute and **increases** ANE idle — do not spend that on extra ANE K on 12288.
 
-**Falsify** against a **uniform-K 12288 five-client** control (unrun), not only vs 4096 test 26.04. Wall stays ~M1-bound (~80 × ~100 s ≈ **2.2 h** plus evals), five **5.83 MB** payloads per round.
+**Measured vs that bet:** full test **26.54 vs 26.04** (falsified quality). Wall **3:08:31**, not 2.2 h (Air GPU extra K). Uniform-K 12288 five-client control still unrun.
 
 ## Alternatives (why / why not)
 
@@ -91,4 +95,4 @@ Idle-fill K from quiet step times (M1 80.5 s, **if** each client were alone on t
 
 1. Three-GPU **`--data-size 12288 --heterogeneous`** (already implemented).
 2. Optional split-5 **uniform K=32 12288** as the five-client data control (expect ~5 epochs, test likely still worse than 3-GPU).
-3. Five-client **`--mode split --data-size 12288 --heterogeneous`** (GPU 96/80, ANE 32, FedNova, shards ∝ K) is **implemented**; three-Mac quality is unmeasured. Cap GPU K at 48 later if the subset curve rises.
+3. Five-client **`--mode split --data-size 12288 --heterogeneous`** is **measured**: test **26.54**, val **27.20**, wall **3.1 h**, subset min v10 **23.29** then rose. Extra K on Air GPU failed (became straggler). Cap Air GPU at **32**; extra K only on Pro GPU. GPU `--heterogeneous` 12288 is still unmeasured.

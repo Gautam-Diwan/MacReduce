@@ -2,7 +2,7 @@
 title: "Five-client packed int8 split federation, 4,096 lines, 25 rounds"
 type: experiment
 status: measured
-updated: 2026-12-03
+updated: 2026-12-05
 sources: []
 ---
 
@@ -63,4 +63,4 @@ Tailscale at finish: Pro and M1 **direct** to the Air. M1 `system-summary`: mact
 
 **Not supported:** split as a quality upgrade over GPU FedAvg, or ANE as a barrier-time win (M1 GPU still sets ~80 s). Peak 256 was already the first ladder rung on this run (printed 64/16/4 are fallbacks). Sticky-peak 28-block ANE is **measured** ([three-Mac ane](2026-12-03-three-mac-ane-4096.md): M4 retries ~390, test 27.40). Do not restore M1 ANE as a second replica.
 
-**12288 / unequal K:** `--mode split --heterogeneous` is implemented (M4 GPU 96/80, ANE+M1 32, FedNova, shards ∝ K). Do not copy the three-GPU map onto five identities. Analysis: [five-client heterogeneous note](../research/heterogeneous-split-five.md).
+**12288 / unequal K:** `--mode split --heterogeneous` is **measured** 2026-12-05 (test **26.54**, worse than this 26.04; Air GPU extra K became the straggler). [report](2026-12-05-five-client-split-12288.md), [note](../research/heterogeneous-split-five.md).

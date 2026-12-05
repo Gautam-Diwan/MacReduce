@@ -2,13 +2,13 @@
 title: "Heterogeneous local steps for the three-Mac run"
 type: research
 status: proposed
-updated: 2026-12-03
+updated: 2026-12-05
 sources: ["S06", "S163", "S184", "S187", "S188", "S189", "S190"]
 ---
 
 # Heterogeneous local steps for the three-Mac run
 
-**Status: implemented, unmeasured on three Macs.** Uniform **K = 32** on every Mac is the measured control ([2026-11-29 GPU FedAvg](../experiments/2026-11-29-three-mac-4096-federation.md): full val **25.83**, test **25.10**). Enable with `--mode gpu --data-size 12288 --heterogeneous`. Do not pass `--heterogeneous` with ane/split. Loopback/CPU tests cover FedNova and shards; quality is unknown until a Flower run.
+**Status: implemented, unmeasured on three GPU Macs.** Split-5 12288 `--heterogeneous` is measured (test 26.54; [report](../experiments/2026-12-05-five-client-split-12288.md)) — that is not this GPU arm. Uniform **K = 32** on every Mac is the measured control ([2026-11-29 GPU FedAvg](../experiments/2026-11-29-three-mac-4096-federation.md): full val **25.83**, test **25.10**). Enable with `--mode gpu --data-size 12288 --heterogeneous`. Do not pass `--heterogeneous` with ane/split. Loopback/CPU tests cover FedNova and shards; quality is unknown until a Flower run.
 
 **Update 2026-12-03:** do **not** cut M1 below K = 32. Extra rounds re-send the **5.83 MB** int8 payload and pay the ~16–24 s non-compute tax more often; that is worse than leaving the M1 at 32. **Priority arm:** `--data-size 12288`, **both** higher M4 K **and** shards ∝ K, FedNova `Δᵢ/Kᵢ`, **pᵢ = token share**. GPU only. Not ANE (M1 ANE train loss ~10 on [2026-12-03](../experiments/2026-12-03-three-mac-ane-4096.md)).
 

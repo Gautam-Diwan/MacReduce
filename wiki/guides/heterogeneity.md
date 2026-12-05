@@ -2,7 +2,7 @@
 title: "Schedule unequal Macs without hiding objective changes"
 type: implementation
 status: proposed
-updated: 2026-12-03
+updated: 2026-12-05
 sources: ["S06", "S07", "S08"]
 ---
 
@@ -22,7 +22,7 @@ Calibrate several safe batch sizes before training, with repeated measurements. 
 
 ## Stage two allows different local horizons
 
-**Update 2026-11-30:** at K=32 without M1 checkpointing the M1 remains 3.7× slower than the Pro on median step time (2.37 vs 0.64 s). **2026-11-28:** with checkpointing the M1 was 3–7× slower. The [heterogeneous local steps note](../research/heterogeneous-local-steps.md) arm is **implemented**: `--data-size 12288 --heterogeneous` (K 96/80/32, Air 32 on eval-overlap, shards ∝ K, FedNova). Extra K alone on 4096 is not first. The old K = 24/16/8 / more-rounds plan is superseded. Three-Mac quality is unmeasured. Five-client split `--mode split --heterogeneous` is **implemented** with a **different** map (M4 GPU extra K, ANE 32; [split-5 note](../research/heterogeneous-split-five.md)). Not ane / gpu_ane.
+**Update 2026-11-30:** at K=32 without M1 checkpointing the M1 remains 3.7× slower than the Pro on median step time (2.37 vs 0.64 s). **2026-11-28:** with checkpointing the M1 was 3–7× slower. The [heterogeneous local steps note](../research/heterogeneous-local-steps.md) arm is **implemented**: `--data-size 12288 --heterogeneous` (K 96/80/32, Air 32 on eval-overlap, shards ∝ K, FedNova). Extra K alone on 4096 is not first. The old K = 24/16/8 / more-rounds plan is superseded. Three-Mac quality is unmeasured. Five-client split `--mode split --heterogeneous` is **measured** on 12288 (test **26.54**; Air GPU extra K became the straggler; [report](../experiments/2026-12-05-five-client-split-12288.md), [split-5 note](../research/heterogeneous-split-five.md)). Not ane / gpu_ane.
 
 Unequal K can bias naive aggregation. [FedNova](../sources/S06.md) addresses objective inconsistency; [HEW-Local SGD](../sources/S08.md) is further relevant theory. Read full papers and their assumptions before claiming a correction for Transformer training.
 

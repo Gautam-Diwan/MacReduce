@@ -2,7 +2,7 @@
 title: "Decision 0004 Federated run configuration: 32 local steps, data presets, MLflow"
 type: decision
 status: active
-updated: 2026-11-30
+updated: 2026-12-05
 sources: ["S06", "S184", "S189"]
 ---
 
@@ -10,7 +10,7 @@ sources: ["S06", "S184", "S189"]
 
 **Decision (2026-11-29, by the project lead):** the three-Mac federated QLoRA run uses 32 local steps per round. The data size is chosen per run on the command line (4,096 lines, 12,288 lines, or both in sequence). All three Macs report metrics to one MLflow server on the M4 Air. Each choice below records the previous value so a run that goes wrong can be traced to, and rolled back from, one change.
 
-**Quality result:** 4,096-line three-Mac FedAvg full val 25.83 / test **25.10** ([2026-11-29](../experiments/2026-11-29-three-mac-4096-federation.md)). Packed union 800: test **24.37**. Packed union 2,400: test **25.80**. Air shard 800: test **27.55** ([token controls](../experiments/2026-11-30-packed-local-token-controls.md)). Gap vs 800-step union is **+0.73** test ppl, not a missing-token effect. The 23.30 number is still not this recipe. `12288` is unrun.
+**Quality result:** 4,096-line three-Mac FedAvg full val 25.83 / test **25.10** ([2026-11-29](../experiments/2026-11-29-three-mac-4096-federation.md)). Packed union 800: test **24.37**. Packed union 2,400: test **25.80**. Air shard 800: test **27.55** ([token controls](../experiments/2026-11-30-packed-local-token-controls.md)). Gap vs 800-step union is **+0.73** test ppl, not a missing-token effect. The 23.30 number is still not this recipe. GPU `12288` (uniform or `--heterogeneous`) is unrun. Split-5 `12288 --heterogeneous` is measured: test **26.54**, val **27.20** ([2026-12-05](../experiments/2026-12-05-five-client-split-12288.md)).
 
 ## Choices and how to back them out
 
@@ -27,11 +27,11 @@ sources: ["S06", "S184", "S189"]
 ## Consequences and risks
 
 - **Inferred:** with 32 local steps, each client moves further from the global adapter between averages. With AdamW and IID shards this is expected to be stable, since DiLoCo [S184](../sources/S184.md) uses hundreds of inner steps. It is still a change from the measured 8-step test. Watch `round/delta_norm`, `round/global_update_norm`, `train/grad_norm` and the validation subset in the first five rounds.
-- **Measured:** M1 compute median 75.9 s/round without checkpointing; 4,096-line wall 48:59 (then ~21 min of queued full eval). **Inferred:** 12,288-line wall about 2.5–3 hours if M1 rates hold (unmeasured).
+- **Measured:** M1 compute median 75.9 s/round without checkpointing; 4,096-line wall 48:59 (then ~21 min of queued full eval). Split-5 12288 `--heterogeneous` wall **3:08:31** plus ~23 min finish eval (Air GPU, not only M1, set late barriers).
 - The 12,288-line run has no single-Mac baseline, so its perplexity must not be reported as a federation-versus-single-Mac comparison until one exists. It is also not the 4,096-line run with more data only: steps per Mac and evaluation cadence differ.
 - With `both`, the first size's full validation and test run on the Air's GPU while the second size trains. Air step times in that window are slower; the M1 still sets the round time.
 - MLflow has no login and is reachable only on the tailnet. Local JSONL files remain the record; MLflow failures are printed and counted, never hidden.
-- Uniform K=32 without `--heterogeneous` remains the default (this decision). `--heterogeneous` is implemented for GPU 12288 (K 96/80/32) and split-5 12288 (GPU extra K, ANE 32), both unmeasured on the Macs ([gpu](../research/heterogeneous-local-steps.md), [split](../research/heterogeneous-split-five.md)).
+- Uniform K=32 without `--heterogeneous` remains the default (this decision). Split-5 12288 `--heterogeneous` is **measured** (test 26.54; extra K on the eval-host Air GPU became the straggler). GPU 12288 `--heterogeneous` (K 96/80/32) is still unmeasured ([gpu](../research/heterogeneous-local-steps.md), [split](../research/heterogeneous-split-five.md)).
 
 ## Where it lives
 
