@@ -1,0 +1,100 @@
+\clearpage
+\section{What runs on the Neural Engine?}
+\art{placement}{Compute placement within one replica. An ANE block executes its forward and backward programs. The CPU prepares buffers, rescales gradients and handles retries. The split configuration runs a GPU replica and a 28-block ANE replica as separate clients on each M4.}{fig:placement}
+
+\paragraph{The one-block experiment.}
+We first trained on individual records, one record per optimizer step, for three passes over 4,096 records. Offloading the last decoder block gave almost identical final perplexity on both laptops (Table~\ref{tab:single}). GPU rail power fell, but the run took longer. On the M4, GPU rail energy fell from 38.4 to 36.2 kJ. Summing the CPU, GPU, ANE and DRAM rails gave 44.7 and 46.8 kJ, respectively. This distinction matters for a laptop that must finish a fixed training job.
+
+\begin{table}[H]\centering
+% M4: evidence/M4_16GB/summaries/{gpu,gpu_ane}-2026-11-10*.json.
+% M1: team measurements transcribed from the single-laptop comparison in Final Report/.
+\caption{Unpacked single-laptop runs. Time per step is the median. MLX reports peak allocation. Wall time includes evaluation. Watts refer to the GPU rail averaged over its sampling window. M1 entries come from the team's recorded measurements.}\label{tab:single}
+\small\setlength{\tabcolsep}{4pt}\begin{tabular}{llrrrrr}\toprule
+Laptop & Decoder placement & Wall (min) & Step (ms) & GPU (W) & MLX (GB) & Test PPL\\\midrule
+M1 Air & GPU & 122.7 & 448.3 & 5.02 & 2.19 & 23.323\\
+M1 Air & One-block suffix & 157.3 & 572.5 & 4.48 & 4.26 & 23.324\\
+M4 Pro laptop & GPU & 49.2 & 148.6 & 13.08 & 2.21 & 23.309\\
+M4 Pro laptop & One-block suffix & 67.3 & 210.1 & 9.00 & 4.26 & 23.297\\\bottomrule
+\end{tabular}\end{table}
+
+\paragraph{A backward pass for all 28 blocks.}
+For each block we compile a forward program and a backward program at sequence length 512. The latter recomputes the forward activations and returns the input gradient and 14 LoRA factor gradients. All 28 pairs compiled in 72--80 seconds on the M4 MacBook Pro. Early in training, small LoRA gradients underflowed in fp16. At step 10, scaling the incoming gradient to peak magnitude 1 gave a minimum cosine of $-0.27$ against fp32. Scaling to 256 lifted the minimum to 0.990 on the same three rows. On overflow we divide the target peak by four and retry. Later runs reuse the last finite peak and try 256 again every 32 rows. Across 800 updates, M4 retries fell from over 6,300 per client in the split run to under 390 in the three-ANE run.
+
+\art{power-and-parity}{M4 MacBook Pro measurements. Left: GPU rail power in one-minute bins, including training and evaluation. Right: absolute relative difference in mean training loss for matched 10-step windows on packed data. The largest difference was 0.839\%.}{fig:parity}
+
+\clearpage
+\section{Held-out quality under matched budgets}
+Across five training states and three packed rows per state, 5,868 of 5,880 ANE gradient factors reached cosine 0.99 against fp32. The minimum was 0.9615. The bf16 GPU path reached the threshold on 5,849 factors, with a minimum of 0.8077. Both placements ended a 300-step warmup at validation loss 2.5973 on 32 packed rows (Figure~\ref{fig:parity}). The longer M4 Air run tested whether this agreement predicted held-out quality.
+
+\begin{table}[H]\centering
+% Endpoints: evidence/{federation-*,packed-local-*}/evaluations.jsonl.
+% Local ANE endpoint: runs/packed-local-4096-ane/data-4096/evaluations.jsonl.
+% Time check: first validation/batches=40/PPL<25 finished_at minus v0 finished_at.
+\caption{Final packed-run perplexity (PPL), scored on the GPU. All rows use the 4,096-record prefix except the last. Steps count local optimizer updates per client. Tokens count all supervised targets, including repeated visits to a shard. Lower PPL is better.}\label{tab:quality}
+\small\begin{tabular}{lrrrrr}\toprule
+Training configuration & Clients & Steps/client & Total tokens & Val PPL & Test PPL\\\midrule
+Pooled GPU & 1 & 800 & 409,600 & 25.20 & \textbf{24.37}\\
+One shard, GPU & 1 & 800 & 409,600 & 28.41 & 27.55\\
+Pooled GPU, equal tokens & 1 & 2,400 & 1,228,800 & 26.52 & 25.80\\
+Pooled 28-block ANE & 1 & 800 & 409,600 & 27.89 & 26.89\\\midrule
+Three GPUs & 3 & 800 & 1,228,800 & 25.83 & \textbf{25.10}\\
+Three one-block suffixes & 3 & 800 & 1,228,800 & 28.91 & 28.17\\
+Three 28-block ANEs & 3 & 800 & 1,228,800 & 28.37 & 27.40\\
+Five clients, split & 5 & 800 & 2,048,000 & 26.74 & 26.04\\
+Five clients, split (12,288) & 5 & variable & 10,944,512 & 27.20 & 26.54\\\bottomrule
+\end{tabular}\end{table}
+
+\art{quality}{Quality on the 4,096-record prefix. Left: all four federations start near 61.7 subset perplexity at round zero (omitted for scale). Right: full-test scores for GPU controls. The two middle rows process the same number of tokens using different numbers of sequential optimizer updates.}{fig:quality}
+
+\paragraph{What did federation buy?}
+Three GPUs reduced full-test perplexity by 2.45 relative to training on the Air's shard alone. With pooled data, the comparison changes sign with the budget. At 800 steps the pooled GPU used one-third as many tokens and scored 0.73 points better than federation. Extending the pooled run to 2,400 steps put it 0.70 points behind federation. Its validation subset reached 23.59 at 800 steps and ended at 24.99. The rise is consistent with overfitting, although the longer run also changes the cosine schedule. As a retrospective time check, we measured when the first subset score below 25 became available after the round-zero score. The pooled GPU took 9 min 11 s (version 15) and three GPUs took 26 min 14 s (version 10). These times include asynchronous scoring at five-round intervals.
+
+\paragraph{What did the ANE buy?}
+The 28-block client reduced local peak MLX allocation on the M4 Air from about 2.3 to 0.80 GB, yet full-test perplexity rose from 24.37 to 26.89. The ANE control ran on battery with concurrent GPU evaluation. The shared GPU evaluator makes the quality difference observable, but precision, weight format and training dynamics remain coupled. MLX allocation excludes some system memory. In the five-client run, the Pro's ANE process had an MLX peak of 0.82 GB and peak RSS of 2.79 GB.
+
+\clearpage
+\section{Where the round time goes}
+\paragraph{Why compress and synchronize less often?}
+The first pilot sent fp32 adapter deltas after $K=2$ local steps. A 20.24 MB update bought little local work: the Air computed for 1--4 s and the cohort waited 55--87 s per round. To choose a codec, we replayed three early Air deltas. Groupwise int8 gave relative $\ell_2$ errors of 0.29--0.41\%, versus 4.7--7.0\% for int4. Carrying the int8 rounding residual forward reduced cumulative error from 0.25\% to 0.17\%. A matched fp32 quality run remains open.
+
+The $K=8$ pilot used int8. Each serialized update fell to 5.83 MB ($3.47\times$ smaller). Even on direct paths, 15.9--23.5 s per round remained after the slowest client's compute and encode. This interval includes transfer, checkpoints, RPC and server work. At $K=32$, an 800-step client sends 25 updates instead of 100. Together, compression and less frequent synchronization cut the upload from 10.12 to 0.18 MB per local step relative to the fp32 pilot. The optimizer stays in fp32: using fp16 on the M1 rounded AdamW's $\epsilon=10^{-8}$ to zero and caused a second-step failure.
+
+\begin{table}[H]\centering
+% Client and barrier times: evidence/federation-*/rounds.jsonl.
+\caption{Federation timing on the 4,096-record prefix. All four runs committed 25 rounds at 32 steps per client. Worker columns give mean compute seconds per round. Split entries give GPU / ANE time on each M4. Wall includes joining and excludes final evaluation.}\label{tab:systems}
+\small\begin{tabular}{lrrrrr}\toprule
+Placement & M4 MacBook Pro & M4 Air & M1 Air & Mean barrier (s) & Round wall (min:s)\\\midrule
+GPU & 20.4 & 29.6 & 86.5 & 105 & 48:59\\
+One-block suffix & 25 & 32 & 96 & 116 & $\sim$51:00\\
+28-block ANE & 23.5 & 25.2 & 81.1 & 101 & 42:43\\
+Five clients, split & 27.2 / 33.9 & 37.7 / 40.2 & 80.5 & 99 & 45:45\\\bottomrule
+\end{tabular}\end{table}
+
+\art{client-time-budgets}{Per-client time for the best three-GPU run (48:59), the equal-$K$ split (45:45), and the final unequal-$K$ split (3:08:31). The gap is relative to each round's longest compute time. The tail combines transfer, encoding and server work. Rows overlap. Percentages measure elapsed time.}{fig:budgets}
+
+\paragraph{Compute, transfer and evaluation.}
+The M1 computed for 2,163 of 2,939 s. The initial join took 291 s and the barrier tail totaled 469 s (16.0\%). Across the two remote peers, coordinator Tailscale counters grew by 12.8 MB received and 13.3 MB sent per interval between round snapshots. The final five-client run averaged 20.1 and 19.2 MB, respectively, with a 1,652 s tail (14.6\%). These counters measure traffic volume. Transfer time remains grouped with the rest of the barrier tail. Subset evaluation slowed the Air in four three-GPU rounds while the M1 remained slowest. Final scoring added 21 min after those rounds.
+
+\paragraph{Why the five-client cohort omits the M1 ANE.}
+The six-client run stalled before its first commit. With the GPU replica resident on the 8 GB M1, ANE compilation never finished. Memory pressure was plausible but unmeasured. A separate ANE-only replica on the M1 did start, yet its training loss remained near 10--12 versus about 3 on both M4s. The M1's int4 weight path differed from their int8 path; the cause of the loss gap remains unresolved. Keeping the M1 GPU and both M4 pairs gave 25 complete rounds. In this equal-$K$ split the M1 computed for 2,013 of 2,482 barrier seconds, leaving the Pro GPU ample time for a larger local budget.
+
+\clearpage
+\begingroup
+\setlength{\intextsep}{5pt plus 1pt minus 1pt}
+\section{Unequal local work and the limits of spare capacity}
+Under uniform $K$, the Pro GPU could take extra steps while the M1 finished. On equal shards, however, 96 steps would reuse records three times as often as 32. We expanded the prefix to 12,288 records and gave clients shards proportional to planned work. The Pro GPU took 96 steps, the Air GPU 80, and each remaining client 32. Their shard fractions were $96/272$, $80/272$ and $32/272$ each, for roughly 8.6 passes per typical shard. On eight evaluation-overlap rounds, the Air GPU dropped to 32 steps. We kept shard weights fixed and normalized deltas by actual steps (Eq.~\ref{eq:aggregate}).
+
+\art{heterogeneous}{The final split and the three-ANE control. Top: validation subset and the switch in the slowest GPU. Bottom: per-client mean loss on local shards. The persistent M1 loss gap occurs in the three-ANE run.}{fig:long}
+
+All 80 rounds committed. The Pro GPU averaged 70.6 s for 96 steps. The Air GPU took longer than the M1 in 43 rounds. Wall time reached 3 h 08 min against a 2.2 h estimate, plus 23 min for scoring. Subset perplexity rose from 23.29 at round 10 to 25.65 at round 80. Final test perplexity was 26.54 versus 26.04 in the smaller split run. Local losses fell even as subset perplexity rose late in the run. FedNova-style normalization changes the weight of each update per local step. It cannot recover fresh examples from repeated shard passes. Data size, exposure and aggregation changed together. Figure~\ref{fig:telemetry} shows the cost of the extra work: the Air GPU averaged 99.4\% active time across the recorded round windows.
+
+\paragraph{Implications for heterogeneous training.}
+A layer split requires the ANE to save enough GPU work to cover transfers, synchronization and retries on every step. A separate ANE replica can use otherwise idle time, but its GPU-side head and optimizer compete with its neighbor. We would test its convergence against a GPU control and time it alongside its co-resident workload. Pooled data favored one GPU here; federation helped when the alternative was one shard. One model, one public corpus and one run per configuration limit extrapolation. Adapter exchange provides no formal privacy guarantee. When shards cannot move, a client with a small shard needs a step cap to control repeated passes. Device speed and shard ownership are separate inputs to that decision.
+
+\paragraph{Serving applications beyond training.}
+Speculative decoding and separate prefill/decode address serving latency. Both can use a centrally or federatively trained checkpoint. In a separate Qwen3 pilot, two-token speculation raised short-prompt decode from 78.0 to 95.2 tokens/s; greedy decoding returned the first token sooner. Depth eight diverged at token 26. An ANE drafter needs token checks and acceptance measurements \cite{spec}. For separate prefill/decode, the question is when phase-specific throughput repays the cost of moving the key/value cache \cite{distserve}.
+
+\section{Conclusion}
+The M4 ANE passed short gradient checks and used less MLX memory, yet adding its updates raised final perplexity. For a layer split, measure energy and time to a target loss. For an independent replica, measure the resulting global update at matched exposure. Choose data weights from the learning objective and remeasure spare time when the coordinator also trains or evaluates.
+
+\endgroup

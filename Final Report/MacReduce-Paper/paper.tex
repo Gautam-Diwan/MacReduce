@@ -1,0 +1,91 @@
+% Build with latexmk -pdf paper.tex from this directory.
+\documentclass{article}
+\usepackage[preprint,nonatbib]{neurips_2026}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,booktabs,graphicx,microtype,xcolor,float}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{figures/}}
+\hypersetup{pdftitle={MacReduce: Federated Language Model Fine-Tuning on Apple Silicon},
+ pdfauthor={Gautam Diwan, Shreya Nagunuri, Edmund Hsu}}
+\makeatletter
+\renewcommand{\@noticestring}{10-805: Machine Learning with Large Datasets. Carnegie Mellon University, Fall 2026.}
+\makeatother
+\title{MacReduce: Federated Language Model\\Fine-Tuning on Apple Silicon}
+\author{Gautam Diwan \qquad Shreya Nagunuri \qquad Edmund Hsu\\
+Carnegie Mellon University\\
+\texttt{\{gdiwan, snagunur, edmundh\}@andrew.cmu.edu}}
+\newcommand{\art}[4][\linewidth]{\begin{figure}[H]\centering
+\includegraphics[width=#1]{#2}\caption{#3}\label{#4}\end{figure}}
+\begin{document}
+\maketitle
+\begin{abstract}
+Federated fine-tuning can use data held on separate laptops, but an extra accelerator helps only if its updates improve quality within the round budget. MacReduce fine-tunes Qwen3-0.6B on WikiText-2 over Tailscale. We compare GPU replicas, GPU and Neural Engine layers within one replica, and separate replicas on the two engines. Three GPUs reached 25.10 test perplexity, improving on one shard (27.55) and pooled data at equal total tokens (25.80). A shorter pooled GPU run reached 24.37. Adding two Neural Engine clients raised perplexity to 26.04. With unequal local work, the evaluation host became the slowest client late in training. These results connect hardware placement to two quantities that peak throughput misses: time to the round barrier and the quality of the aggregated update.
+\end{abstract}
+\section{Introduction}
+A GPU and an Apple Neural Engine (ANE) can divide one replica's layers or train independent replicas on different shards. The first arrangement puts both engines on one step's critical path. The second permits overlap but gives each replica its own weighted update and places both processes in shared memory (Figure~\ref{fig:architecture}).
+
+We test whether sharing adapters improves on one shard (H1), whether ANE placement preserves GPU quality at lower cost (H2), and whether extra steps on faster clients improve quality within the slowest client's time budget (H3). Our controls match steps or tokens and evaluate every final adapter on the same GPU.
+
+\art{ane-architecture}{Apple Silicon and the ANE datapath. Apple's patent describes the multiply-add lanes, accumulator feedback, postprocessor and planar arithmetic units \cite{planar}. M1 reverse engineering characterizes the accumulator and local SRAM \cite{anearch,anedata,anemem}. This functional schematic omits generation-specific lane counts.}{fig:architecture}
+
+\clearpage
+\section{Loosely coupled learning and the Apple Neural Engine}
+\paragraph{From data parallelism to federated adapters.}
+Synchronous data-parallel training keeps replicas aligned by reducing gradients for each optimizer step. FedAvg lets each replica move away from the shared model for several local steps before the server averages the parameters \cite{fedavg}. This reduces the number of exchanges and introduces drift between replicas. DiLoCo uses local AdamW steps and an outer momentum optimizer to train language models across loosely connected groups of accelerators \cite{diloco}. MacReduce has a related network constraint, but trains a small adapter over a frozen model. FedNova addresses a separate problem. When clients take different numbers of steps, ordinary averaging can change their influence on the objective \cite{fednova}.
+
+LoRA represents a weight change with two trainable factors. QLoRA backpropagates through a quantized base into those factors \cite{lora,qlora}. OpenFedLLM studies collaborative instruction tuning and alignment across data owners \cite{openfed}. Our disjoint shards come from one public corpus, which lets us measure hardware effects and construct a pooled-data control. FLoRA identifies another source of error. Averaging factors independently generally gives $(\sum_i p_i B_i)(\sum_i p_i A_i)\ne\sum_i p_i B_iA_i$. FLoRA stacks factors to recover the intended weighted matrix update \cite{flora}. Our fixed-rank baseline averages factors. The quality gaps can reflect this choice as well as local optimization.
+
+\paragraph{Comparable Mac systems.}
+AirTrain describes local language-model training on Macs over Wi-Fi with DiLoCo. RavenX documents distributed LoRA with MLX gradient synchronization over Thunderbolt \cite{airtrain,raven}. We hold the transport fixed, vary the engines that supply updates, and compare with pooled training.
+
+\paragraph{Engine architecture and programming interfaces.}
+Both M4 laptops use the base M4 chip; Pro denotes the laptop enclosure. Figure~\ref{fig:architecture} traces an ANE matrix operation. The input buffer supplies activation tiles, and kernel extraction supplies weights. Parallel multiply-add lanes form partial sums. The accumulator retains sums across tiles before postprocessing and output rounding. A planar engine handles elementwise arithmetic and comparisons. On M1, the compiler exposes an accumulator budget of eight work units per compute set and a 2 MB local working-set limit. The corresponding M4 limits were outside our measurements \cite{anedata,anemem}. Apple's Transformer deployment guide maps linear layers to $1{\times}1$ convolutions and arranges four-dimensional tensors to reduce padding and memory traffic \cite{appletransform}. The layout $(B,C,1,S)$ places the sequence on the last axis, which must align to 64 bytes. A singleton there would occupy 32 fp16 slots. Table~\ref{tab:hardware} gives the vendor core counts and our runtime settings.
+
+\begin{table}[H]
+\caption{Hardware in the training cohort. Peak operations per second are Apple's chip specifications \cite{m1,m4}. GPU precision refers to frozen-base computation. ANE precision refers to compressed weight storage.}\label{tab:hardware}
+\centering\small
+\begin{tabular}{lrrrll}\toprule
+Laptop & RAM & ANE cores & Peak TOPS & GPU base compute & ANE weights\\\midrule
+MacBook Air, M1 & 8 GB & 16 & 11 & fp16 & int4\\
+MacBook Air, M4 & 24 GB & 16 & 38 & bf16 & int8\\
+MacBook Pro, M4 & 16 GB & 16 & 38 & bf16 & int8\\\bottomrule
+\end{tabular}\end{table}
+
+Core ML converts models, selects among permitted compute units, and supports on-device updates for eligible models. Qwen training requires custom ANE backward programs beyond this update interface \cite{coreml,update}. ANEForge constructs backward graphs from supported operations and accepts mutable parameters without recompiling after every update \cite{aneforge}. Orion and the maderix project also describe transformer training through private interfaces. The latter passes dynamic weights through IOSurface buffers \cite{orion,maderix}. We use ANEForge 0.4.0. On the M1, ANEForge documents a fixed-point crop path for some convolution layouts. Our runtime selects int4 compressed weights on the M1 and int8 on the M4s. Both training paths use fp16 arithmetic. Staging tiles, moving gradients and waiting for the host all contribute to step time.
+
+On the M4 Air, a Core ML plan assigned a convolution and ReLU to the ANE under \texttt{CPU\_AND\_NE} and to the CPU under \texttt{CPU\_ONLY}. Twenty predictions took 38.4 and 36.1 ms, respectively. We therefore check device dispatch, forward/backward counts and numerical output for Qwen training.
+
+\clearpage
+\section{Training system and experimental design}
+\art[.92\linewidth]{training-setup}{Five logical training clients on three physical Macs. Solid lines carry the global adapter and client deltas. Dotted lines carry telemetry to MLflow. The M4 Air also runs its two local clients and the GPU evaluator. Each client owns a full replica and a disjoint shard. Three-client arms use one replica per laptop.}{fig:setup}
+
+\paragraph{One round.}
+Flower 1.43 runs a fixed-cohort star over Tailscale (Figure~\ref{fig:setup}). A worker receives the global adapter, trains on its shard, and returns the change in its LoRA factors. The quantized base stays resident. Each client keeps its AdamW moments and sampler position across rounds. Clients encode updates in groups of 64 with 8-bit codes and carry each quantization residual into the next round. Run, plan, data and base-version checks bind an authenticated update to one round. The server publishes a checkpoint only after it receives every expected finite update. This arrangement needs one accessible coordinator and gives us a common evaluator for every placement.
+
+Write $\theta_t$ for the adapter, $d_i$ for client $i$'s decoded delta, $K_i$ for its local steps and $p_i$ for its objective weight, with $\sum_i p_i=1$. The two aggregation rules are
+\begin{equation}
+\theta_{t+1}=\theta_t+
+\begin{cases}
+\sum_i p_i d_i & \text{equal local work (FedAvg)},\\
+\big(\sum_i p_i K_i\big)\sum_i p_i d_i/K_i & \text{unequal local work (FedNova-style)}.
+\end{cases}
+\label{eq:aggregate}
+\end{equation}
+The second rule uses step counts to normalize AdamW updates. The SGD analysis of FedNova does not establish a convergence guarantee for this implementation. Fixed shard weights specify the data objective independently of how quickly a client finishes.
+
+\paragraph{Model and data.}
+We train Qwen3-0.6B with 28 decoder blocks \cite{qwen}. Rank-8 adapters with scale 2 modify seven attention and feed-forward projections per block (5,046,272 trainable parameters). The MLX base uses 4-bit weights. LoRA parameters and optimizer state use fp32. We partition the first 4,096 or 12,288 prepared WikiText-2 records \cite{wiki} with a fixed seed (1). We tokenize within each shard, append an end token where needed, cap records at 512 tokens, concatenate them and take windows of 512 next-token targets. Each local step uses one window. AdamW uses weight decay 0.01, gradient clipping at 1.0, a 300-step warmup to $10^{-4}$, and cosine decay to $10^{-6}$. We pin the MLX checkpoint to \texttt{73e3e38d} and the corpus to \texttt{b08601e0}.
+
+A separate GPU process evaluates checkpoints on a fixed 40-batch validation subset and scores the last checkpoint on full validation and test splits (307 and 361 batches of up to eight). Perplexity is the exponential of token-weighted mean negative log-likelihood. Round times exclude queued final scoring. Each uniform three-client run used weights of $1/3$ and 25 rounds of 32 steps per client. Packing produced 266--273 rows per shard, so 800 steps gave about three passes per client. Client logs record compute and allocations (MLX 0.32.4, mlx-lm 0.32.2). Host-level \texttt{mactop} and MLflow records include concurrent activity where available. Other apps compete for shared memory and bandwidth. macOS scheduling and swapping under memory pressure can make timing and host power vary between runs.
+
+\paragraph{Next training experiment.}
+Compare fixed and unequal $K$ on identical shards at matched exposure, then measure MLX ring all-reduce over the same link at a common validation target \cite{mlx}.
+
+\input{results}
+\clearpage
+\begingroup
+\setlength{\intextsep}{4pt}
+\art{training-telemetry}{Measured system and step costs. Energy integrates the monitored windows once per host. Crosses mark unavailable totals. Step latency uses timed local work divided by steps (median and 10th--90th percentiles across rounds). GPU active time and ANE rail power are host-level means within rounds of the final split. ANE power is an activity proxy. The M1 ran only a GPU client in that split.}{fig:telemetry}
+\endgroup
+\input{references}
+\end{document}
