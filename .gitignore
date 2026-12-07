@@ -29,7 +29,7 @@ __pycache__/
 !.env.*.example
 
 # Downloaded datasets/models and disposable output directories at the repo root.
-# Keep source, configs, tests, uv.lock, raw/sources, and reference code tracked.
+# Keep source, configs, tests, uv.lock, and reference code tracked.
 /data/
 /models/
 /runs/

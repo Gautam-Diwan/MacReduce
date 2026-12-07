@@ -1,38 +1,0 @@
-Fetching 9 files:   0%|          | 0/9 [00:00<?, ?it/s]Fetching 9 files: 100%|██████████| 9/9 [00:00<00:00, 1889.89it/s]
-Fetching 9 files:   0%|          | 0/9 [00:00<?, ?it/s]Fetching 9 files: 100%|██████████| 9/9 [00:00<00:00, 7371.36it/s]
-Fetching 9 files:   0%|          | 0/9 [00:00<?, ?it/s]Fetching 9 files: 100%|██████████| 9/9 [00:00<00:00, 6608.67it/s]
-compiling neural engine stack: 28 blocks 0-27, sequences 512
-compiled 28 blocks in 75.8 s
-neural engine block forward 13.8 ms
-neural engine block backward 68.0 ms
-step10    row 0 ladder    1: min cos 0.9895, A min 0.9931 median 0.9997, <0.99: 1/392, retries 0, blocks below first peak 0, loss 3.8658 vs 3.8553
-step10    row 0 ladder  256: min cos 0.9965, A min 0.9967 median 0.9999, <0.99: 0/392, retries 0, blocks below first peak 0, loss 3.8658 vs 3.8553
-step10    row 1 ladder    1: min cos 0.9900, A min 0.9916 median 0.9997, <0.99: 1/392, retries 0, blocks below first peak 0, loss 3.9397 vs 3.9321
-step10    row 1 ladder  256: min cos 0.9905, A min 0.9939 median 0.9998, <0.99: 0/392, retries 0, blocks below first peak 0, loss 3.9397 vs 3.9321
-step10    row 2 ladder    1: min cos 0.9898, A min 0.9919 median 0.9998, <0.99: 1/392, retries 0, blocks below first peak 0, loss 4.1829 vs 4.1774
-step10    row 2 ladder  256: min cos 0.9942, A min 0.9958 median 0.9999, <0.99: 0/392, retries 0, blocks below first peak 0, loss 4.1829 vs 4.1774
-step50    row 0 ladder    1: min cos 0.9667, A min 0.9667 median 0.9984, <0.99: 7/392, retries 0, blocks below first peak 0, loss 3.4308 vs 3.4292
-step50    row 0 ladder  256: min cos 0.9918, A min 0.9918 median 0.9995, <0.99: 0/392, retries 0, blocks below first peak 0, loss 3.4308 vs 3.4292
-step50    row 1 ladder    1: min cos 0.9304, A min 0.9304 median 0.9980, <0.99: 16/392, retries 0, blocks below first peak 0, loss 3.6274 vs 3.6272
-step50    row 1 ladder  256: min cos 0.9915, A min 0.9915 median 0.9996, <0.99: 0/392, retries 0, blocks below first peak 0, loss 3.6274 vs 3.6272
-step50    row 2 ladder    1: min cos 0.9394, A min 0.9394 median 0.9984, <0.99: 12/392, retries 0, blocks below first peak 0, loss 3.7937 vs 3.7939
-step50    row 2 ladder  256: min cos 0.9650, A min 0.9686 median 0.9991, <0.99: 9/392, retries 0, blocks below first peak 0, loss 3.7937 vs 3.7939
-step500   row 0 ladder    1: min cos 0.9756, A min 0.9756 median 0.9972, <0.99: 24/392, retries 0, blocks below first peak 0, loss 3.2553 vs 3.2558
-step500   row 0 ladder  256: min cos 0.9958, A min 0.9958 median 0.9996, <0.99: 0/392, retries 0, blocks below first peak 0, loss 3.2553 vs 3.2558
-step500   row 1 ladder    1: min cos 0.9169, A min 0.9169 median 0.9958, <0.99: 38/392, retries 0, blocks below first peak 0, loss 3.5282 vs 3.5288
-step500   row 1 ladder  256: min cos 0.9915, A min 0.9952 median 0.9997, <0.99: 0/392, retries 0, blocks below first peak 0, loss 3.5282 vs 3.5288
-step500   row 2 ladder    1: min cos 0.9859, A min 0.9859 median 0.9985, <0.99: 4/392, retries 0, blocks below first peak 0, loss 3.8450 vs 3.8429
-step500   row 2 ladder  256: min cos 0.9943, A min 0.9943 median 0.9995, <0.99: 0/392, retries 0, blocks below first peak 0, loss 3.8450 vs 3.8429
-step4096  row 0 ladder    1: min cos 0.8899, A min 0.8899 median 0.9956, <0.99: 25/392, retries 0, blocks below first peak 0, loss 2.9346 vs 2.9347
-step4096  row 0 ladder  256: min cos 0.4741, A min 0.4741 median 0.9994, <0.99: 7/392, retries 0, blocks below first peak 0, loss 2.9346 vs 2.9347
-step4096  row 1 ladder    1: min cos 0.9616, A min 0.9616 median 0.9962, <0.99: 24/392, retries 0, blocks below first peak 0, loss 3.2592 vs 3.2581
-step4096  row 1 ladder  256: min cos 0.9974, A min 0.9974 median 0.9997, <0.99: 0/392, retries 0, blocks below first peak 0, loss 3.2592 vs 3.2581
-step4096  row 2 ladder    1: min cos 0.9687, A min 0.9687 median 0.9985, <0.99: 1/392, retries 0, blocks below first peak 0, loss 3.6076 vs 3.6067
-step4096  row 2 ladder  256: min cos 0.9943, A min 0.9943 median 0.9994, <0.99: 0/392, retries 0, blocks below first peak 0, loss 3.6076 vs 3.6067
-step12288 row 0 ladder    1: min cos 0.9816, A min 0.9823 median 0.9949, <0.99: 25/392, retries 0, blocks below first peak 0, loss 2.7359 vs 2.7379
-step12288 row 0 ladder  256: min cos 0.9745, A min 0.9837 median 0.9985, <0.99: 5/392, retries 0, blocks below first peak 0, loss 2.7359 vs 2.7379
-step12288 row 1 ladder    1: min cos 0.9881, A min 0.9881 median 0.9977, <0.99: 2/392, retries 0, blocks below first peak 0, loss 3.1791 vs 3.1766
-step12288 row 1 ladder  256: min cos 0.9915, A min 0.9915 median 0.9994, <0.99: 0/392, retries 0, blocks below first peak 0, loss 3.1791 vs 3.1766
-step12288 row 2 ladder    1: min cos 0.9651, A min 0.9651 median 0.9974, <0.99: 5/392, retries 0, blocks below first peak 0, loss 3.4190 vs 3.4207
-step12288 row 2 ladder  256: min cos 0.9953, A min 0.9953 median 0.9989, <0.99: 0/392, retries 0, blocks below first peak 0, loss 3.4190 vs 3.4207
-wrote note/ane-only-phase2-data/scan_host_fp32.json

@@ -1,5 +1,0 @@
-GPU MLX control, same adapter/rows/optimizer as check28 (2026-11-29, M4 Pro 16 GB)
-step 1 loss 2.93565 grad_norm 2.0656
-step 2 loss 3.18485 grad_norm 1.4643
-step 3 loss 3.4716 grad_norm 1.6843
-ANE 28 blocks (check28.json): 2.93464 / 3.18524 / 3.47226, grad_norm 2.0278 / 1.4456 / 1.6612

@@ -1,6 +1,0 @@
-{
-  "round_dir": "round-000024",
-  "cursor": 800,
-  "updates": 800,
-  "note": "keep_generations=2; residual.npz and adapter tensors not in this copy"
-}

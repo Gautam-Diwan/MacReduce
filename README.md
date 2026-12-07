@@ -2,30 +2,23 @@
 
 MacReduce is a research prototype for federated training across heterogeneous Macs. Each worker holds a full model, trains locally, and sends LoRA adapter updates to a coordinator. The [three-Mac setup below](#train-across-different-networks) uses Flower over Tailscale, with the M4 Air 24 GB hosting both the coordinator and its own worker.
 
-The course proposal compares GPU clients, combined GPU+Neural Engine clients, and separate GPU and Neural Engine clients. Remote GPU and combined training are implemented. Separate ANE training remains blocked by a missing backend. Hardware batch sizes and synchronization settings still need calibration. The earlier 29,888-parameter synthetic trainer remains available as a separate demonstration.
+The course proposal compares GPU clients, combined GPU+Neural Engine clients, and separate GPU and Neural Engine clients. Those modes are implemented. The write-up is `Final Report/MacReduce-Paper/paper.pdf`. The proposal text is `docs/proposal.md`. The earlier 29,888-parameter synthetic trainer remains available as a separate demonstration.
 
-## Research wiki
+Downloaded base weights, WikiText-2, and run directories (`data/`, `runs/`, `mlruns/`) are local only. They are not part of this tree. The first hardware run downloads the pinned Qwen3-0.6B 4-bit model into the Hugging Face cache.
 
-Start with the [knowledge index](wiki/index.md), [implementation roadmap](wiki/project/roadmap.md), and [research contribution candidates](wiki/research/novelty.md). The wiki includes source snapshots, notes with reading scope, implementation gates, experiment plans, and maintenance instructions. The active [proposal](docs/proposal.md) is retained alongside historical artifacts under `docs/archive/`.
-
-```sh
-python tools/wiki.py search 'ANE optimizer'
-python tools/wiki.py lint
-```
-
-See [how to maintain the wiki](wiki/how-to-use.md) for source intake and agent prompts. The project now lives in the course folder under `Project/MacReduce`; historical evidence retains the original project name.
+The research notes are in [the wiki index](wiki/index.md). `python tools/wiki.py lint` checks structure only.
 
 ## What has been verified
 
 Two independent CPU worker processes completed eight rounds over real loopback HTTP with batch sizes 2 and 4. Fixed synthetic validation loss decreased from **6.0587 to 1.7681**. Tests verify the pooled-SGD numerical identity at one local step, causal masking, weighted reduction, checkpoint validation, recovery, authentication, and idempotent retries after a lost response.
 
-On 2026-10-24 the same M4 passed the Metal smoke check, optional MLX parity tests, and a three-round GPU loopback demo. Validation loss fell from 6.058713912963867 to 3.713829755783081. That demo used one machine. `xctrace` was unavailable, so no Metal capture exists for it. The CPU operator trace and Apple Accelerate matrix probe ran. See [evidence/mlx-validation](evidence/mlx-validation/README.md).
+On 2026-10-24 the same M4 passed the Metal smoke check, optional MLX parity tests, and a three-round GPU loopback demo. Validation loss fell from 6.058713912963867 to 3.713829755783081. That demo used one machine. `xctrace` was unavailable, so no Metal capture exists for it. The CPU operator trace and Apple Accelerate matrix probe ran.
 
-On 2026-11-12 the default test suite passed 106 tests with eight optional skips. Three targeted hardware recovery tests passed on the local M4 Air 24 GB. The pinned Qwen3 model passed GPU and combined GPU+ANE forward/backward preflights there. Loopback transport tests covered three and six simulated clients. See the [one-Mac federation validation record](evidence/tailscale-federation-2026-11-12/README.md).
+On 2026-11-12 the default test suite passed 106 tests with eight optional skips. Three targeted hardware recovery tests passed on the local M4 Air 24 GB. The pinned Qwen3 model passed GPU and combined GPU+ANE forward/backward preflights there. Loopback transport tests covered three and six simulated clients. See the one-Mac federation validation record.
 
-On 2026-11-24 the three reported Macs completed a GPU Flower/Tailscale connectivity pilot: three rounds, two local AdamW steps, pinned Qwen3-0.6B-4bit LoRA, zero failed clients. That is not a three-epoch curve, validation perplexity, or energy result. Combined GPU+ANE and split were not run. See the [physical three-Mac record](evidence/tailscale-federation-2026-11-24/README.md). On 2026-11-28 the packed int8 config ran three rounds of eight local steps on all three Macs with 0 failures, 5.83 MB updates and a direct Tailscale path; the M1 sets the round time ([record](evidence/tailscale-federation-2026-11-28-int8/README.md)). On 2026-11-29 the 4,096-line 25×32 run finished with full test perplexity 25.10 ([report](wiki/experiments/2026-11-29-three-mac-4096-federation.md)). On 2026-11-30 a packed single-Mac equal-step control on the same prefix reached test perplexity **24.37**; 2,400 union steps reached **25.80** and the Air shard alone **27.55** ([800-step](wiki/experiments/2026-11-30-packed-local-4096.md), [token controls](wiki/experiments/2026-11-30-packed-local-token-controls.md)).
+On 2026-11-24 the three reported Macs completed a GPU Flower/Tailscale connectivity pilot: three rounds, two local AdamW steps, pinned Qwen3-0.6B-4bit LoRA, zero failed clients. That is not a three-epoch curve, validation perplexity, or energy result. Combined GPU+ANE and split were not run. See the physical three-Mac record. On 2026-11-28 the packed int8 config ran three rounds of eight local steps on all three Macs with 0 failures, 5.83 MB updates and a direct Tailscale path; the M1 sets the round time (record). On 2026-11-29 the 4,096-line 25×32 run finished with full test perplexity 25.10 (report). On 2026-11-30 a packed single-Mac equal-step control on the same prefix reached test perplexity **24.37**; 2,400 union steps reached **25.80** and the Air shard alone **27.55** (800-step, token controls).
 
-See [evidence](evidence/README.md) for measured results and [the profiling guide](docs/profiling.md) for measurement methods and limitations.
+Measured numbers are in the course report. See [the profiling guide](docs/profiling.md) for measurement methods and limitations.
 
 ## Install on each Mac
 
@@ -68,7 +61,7 @@ python -m pip install -e '.[cpu,mlx,serve,ane,dev,federation]'
 python main.py --config configs/qlora_m4.yaml
 ```
 
-`training.batch_size: auto` measures steady tokens per second and keeps the fastest microbatch that fits in the GPU's recommended working set (`infrastructure.memory_limit_bytes: auto`). `grad_checkpoint: auto` recomputes activations only when the plain step does not fit. `placement.mode: gpu_ane` keeps the early 4-bit Qwen blocks on the GPU and runs a suffix of full decoder blocks, frozen base plus LoRA, as one Neural Engine program. The run is three epochs on the first 4,096 WikiText-2 lines, with a tqdm step bar. Each launch creates a timestamped directory under `logging.dir` and writes `run.log` and `figures/` only there. Checkpoints under that directory's `checkpoints/` keep the adapter, AdamW moments, and the step every epoch. Resume with `--resume latest`. The run writes mactop power and memory, plus matplotlib figures for loss, perplexity, instantaneous GPU and Neural Engine power, memory, and latency. `macreduce figures <run-directory>` redraws those files. `macreduce federate` lists the federated cohorts and checks without training them. `macreduce train-plan` keeps the earlier all-reduce list. The Qwen2.5 study remains in `evidence/serve-benchmark`.
+`training.batch_size: auto` measures steady tokens per second and keeps the fastest microbatch that fits in the GPU's recommended working set (`infrastructure.memory_limit_bytes: auto`). `grad_checkpoint: auto` recomputes activations only when the plain step does not fit. `placement.mode: gpu_ane` keeps the early 4-bit Qwen blocks on the GPU and runs a suffix of full decoder blocks, frozen base plus LoRA, as one Neural Engine program. The run is three epochs on the first 4,096 WikiText-2 lines, with a tqdm step bar. Each launch creates a timestamped directory under `logging.dir` and writes `run.log` and `figures/` only there. Checkpoints under that directory's `checkpoints/` keep the adapter, AdamW moments, and the step every epoch. Resume with `--resume latest`. The run writes mactop power and memory, plus matplotlib figures for loss, perplexity, instantaneous GPU and Neural Engine power, memory, and latency. `macreduce figures <run-directory>` redraws those files. `macreduce federate` lists the federated cohorts and checks without training them. `macreduce train-plan` keeps the earlier all-reduce list. The Qwen2.5 depth study is not included in this tree.
 
 ```sh
 macreduce place --acceptance 0.9 --prefix-tokens 4096 --prefill-tokens-per-second 2000 --kv-bytes 50000000 --disk-bytes-per-second 200000000
@@ -130,7 +123,7 @@ uv run macreduce federation prepare
 
 `prepare` downloads the pinned WikiText-2 data. Each Mac downloads and caches the pinned Qwen3-0.6B 4-bit base model on its first hardware check. Training exchanges adapter updates. It does not move the corpus or base model between Macs each round.
 
-The [default config](configs/federation.yaml) runs 32 packed local steps per round with int8 deltas, the reference warmup + cosine schedule, and microbatch 1 without gradient checkpointing on every machine. `--data-size 4096` (25 rounds, the single-Mac data), `--data-size 12288` (80 rounds, about 4,096 different lines per Mac) or `--data-size both` picks the data; each is about three epochs on **equal** shards. `--heterogeneous` (GPU or split) uses FedNova, shards ∝ K, and extra local steps on the M4 GPUs. Split-5 12288 is measured (test 26.54); GPU 12288 `--heterogeneous` is unmeasured. The coordinator scores a validation subset every few rounds and full validation + test at the end in a separate process. With `--tracking-uri`, all three Macs send loss curves, perplexity, power, energy, thermals and bandwidth to one MLflow server (`macreduce federation tracking-server` on the M4 Air). See [decision 0004](wiki/decisions/0004-federated-run-configuration.md) and the [runbook](wiki/guides/tailscale-federation.md).
+The [default config](configs/federation.yaml) runs 32 packed local steps per round with int8 deltas, the reference warmup + cosine schedule, and microbatch 1 without gradient checkpointing on every machine. `--data-size 4096` (25 rounds, the single-Mac data), `--data-size 12288` (80 rounds, about 4,096 different lines per Mac) or `--data-size both` picks the data; each is about three epochs on **equal** shards. `--heterogeneous` (GPU or split) uses FedNova, shards ∝ K, and extra local steps on the M4 GPUs. Split-5 12288 is measured (test 26.54); GPU 12288 `--heterogeneous` is unmeasured. The coordinator scores a validation subset every few rounds and full validation + test at the end in a separate process. With `--tracking-uri`, all three Macs send loss curves, perplexity, power, energy, thermals and bandwidth to one MLflow server (`macreduce federation tracking-server` on the M4 Air). See decision 0004 and the runbook.
 
 To isolate FedAvg from that recipe on one Mac, use the same config with no Flower and no averaging. `--mode gpu`, `gpu_ane`, or `ane` picks placement. Local `--mode split` is two **independent** processes (`--client m4-air-gpu` and `--client m4-air-ane`); they do not average. One replica using both chips is `--mode gpu_ane`.
 
@@ -143,7 +136,7 @@ uv run macreduce federation local --mode ane --data-size 4096 \
   --output runs/packed-local-4096-ane
 ```
 
-Default `--control equal-steps` packs the full 4,096-line prefix and runs 25 × 32 = 800 AdamW steps (GPU measured test ppl **24.37**; ANE-train/GPU-eval **26.89**). `--control equal-tokens` runs 75 × 32 = 2,400 steps on a 3-client mode (GPU measured test **25.80**; overfit), or 150 × 32 on `split`. `--control one-shard` trains 800 steps on `--client`'s federated shard. Use a new `--output` for each. Engine modes need `--extra ane`. Packed local scores on the training placement; Flower coordinator eval stays GPU. It is not a three-Mac result. Per-machine batches, data allocation, objective weights, and sync frequency remain [pinned TODOs](wiki/project/roadmap.md) for the study.
+Default `--control equal-steps` packs the full 4,096-line prefix and runs 25 × 32 = 800 AdamW steps (GPU measured test ppl **24.37**; ANE-train/GPU-eval **26.89**). `--control equal-tokens` runs 75 × 32 = 2,400 steps on a 3-client mode (GPU measured test **25.80**; overfit), or 150 × 32 on `split`. `--control one-shard` trains 800 steps on `--client`'s federated shard. Use a new `--output` for each. Engine modes need `--extra ane`. Packed local scores on the training placement; Flower coordinator eval stays GPU. It is not a three-Mac result. Per-machine batches, data allocation, objective weights, and sync frequency remain pinned TODOs for the study.
 
 ### 3. Put the shared token in `.env` on every Mac
 
@@ -233,7 +226,7 @@ uv run macreduce federation check --mode split --client m4-pro-gpu --execute
 uv run macreduce federation check --mode split --client m4-pro-ane --execute
 ```
 
-The `ane` client's preflight passed on the M4 Pro and M4 Air. Three-Mac Flower `--mode ane` is **measured** (GPU-eval test **27.40**; M1 train loss ~10; [report](wiki/experiments/2026-12-03-three-mac-ane-4096.md)). Default `--mode split` is **five** workers (M1 GPU only). Five-client 25×32 is measured (GPU-eval test **26.04**; [report](wiki/experiments/2026-12-01-five-client-split-4096.md)). Do not resume a six-client directory. Do not average M1 ANE with M4 ANE until a local M1 ANE packed run learns.
+The `ane` client's preflight passed on the M4 Pro and M4 Air. Three-Mac Flower `--mode ane` is **measured** (GPU-eval test **27.40**; M1 train loss ~10; report). Default `--mode split` is **five** workers (M1 GPU only). Five-client 25×32 is measured (GPU-eval test **26.04**; report). Do not resume a six-client directory. Do not average M1 ANE with M4 ANE until a local M1 ANE packed run learns.
 
 ```sh
 # Three ANE-only workers (new tree). Install mactop on every Mac.
@@ -269,7 +262,7 @@ Restart all workers with their original commands and output directories, then st
 
 For a fresh experiment or a config change, choose new output directories for every participant. The coordinator's `state.json` identifies the committed global `adapter-*.npz`. Worker checkpoints contain local recovery state. All `runs/` outputs are git-ignored.
 
-This pilot does not yet reproduce the proposal's three-epoch curve or run centralized validation and test evaluation. See the [full runbook](wiki/guides/tailscale-federation.md) for recovery semantics, transport limits, and the Flower dependency boundary. `macreduce federation ...` is the remote QLoRA command family. `macreduce federate --execute` is an earlier one-Mac experiment.
+This pilot does not yet reproduce the proposal's three-epoch curve or run centralized validation and test evaluation. See the full runbook for recovery semantics, transport limits, and the Flower dependency boundary. `macreduce federation ...` is the remote QLoRA command family. `macreduce federate --execute` is an earlier one-Mac experiment.
 
 ## Run the local demonstration
 
@@ -381,6 +374,6 @@ sh tools/install-git-hooks.sh
 
 The hook lives in `.githooks/pre-commit` and uses the project Ruff config and the default pytest suite (MLX tests stay opt-in). `cli.py` is the composition root. Packages are `cluster` (local-SGD prototype), `train` (QLoRA curve), `federation` (Flower/Tailscale), `ane`, `serve`, and `observe`.
 
-The synthetic demo uses token-weighted local SGD on the 29,888-parameter model. The remote QLoRA path is `macreduce.federation`. It keeps each worker's AdamW state across broadcasts and reduces adapter updates with explicit objective weights. A three-Mac GPU connectivity pilot is recorded; remaining milestones are hardware calibration, a federated run with Neural Engine clients, and the proposal's matched evaluation. See the [roadmap](wiki/project/roadmap.md). Both transports reject artifacts larger than 64 MiB.
+The synthetic demo uses token-weighted local SGD on the 29,888-parameter model. The remote QLoRA path is `macreduce.federation`. It keeps each worker's AdamW state across broadcasts and reduces adapter updates with explicit objective weights. A three-Mac GPU connectivity pilot is recorded; remaining milestones are hardware calibration, a federated run with Neural Engine clients, and the proposal's matched evaluation. See the roadmap. Both transports reject artifacts larger than 64 MiB.
 
 The hardware inventory distinguishes M5 GPU neural accelerators from ANE and detects CPU SME/SME2 features where permitted. It also records media engines as a future preprocessing opportunity. Inferred presence never counts as verified execution, and unknown future chip generations are not automatically declared supported.
